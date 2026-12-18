@@ -13,7 +13,9 @@
  * Requests go to the phone through the bridge's local socket as {"t":"dwctl","op":...} lines.
  *
  * Where each widget sits and its zoom: ~/.config/gbos/desk-widgets.json (one entry per widget id; every PC keeps its
- * own, while the set of widgets and their sizes in cells live on the phone and show on each linked PC).
+ * own, while the set of widgets and their sizes in cells live on the phone and show on each linked PC). A widget keeps
+ * a place per screen layout ("places", keyed by the screen's size), so turning a tablet to portrait and back puts it
+ * where it was in landscape instead of where it was squeezed to.
  */
 
 import Clutter from 'gi://Clutter';
@@ -118,12 +120,13 @@ export class DeskWidgets {
         this._conf = _readJson(this._confPath) ?? {};
         if (typeof this._conf.widgets !== 'object' || this._conf.widgets === null)
             this._conf.widgets = {};
+        this._givePlaces();
 
         this._container = new Clutter.Actor({name: 'gbos-desk-widgets', reactive: false});
         global.window_group.add_child(this._container);
         this._restack();
         this._restackId = global.display.connect('restacked', () => this._restack());
-        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._keepAllOnScreen());
+        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._placeAll());
 
         this._menu = new PopupMenu.PopupMenu(Main.layoutManager.dummyCursor, 0, St.Side.TOP);
         Main.layoutManager.uiGroup.add_child(this._menu.actor);
@@ -300,8 +303,8 @@ export class DeskWidgets {
         if (resized)
             this._keepOnScreen(w);          // it grows from its top-left corner, like on a home screen
         if (fresh) {
-            const saved = this._conf.widgets[id];
-            if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y))
+            const saved = this._savedPlace(id);
+            if (saved)
                 w.actor.set_position(saved.x, saved.y);
             else
                 this._placeNew(w);
@@ -343,9 +346,51 @@ export class DeskWidgets {
             w.actor.set_position(Math.round(x), Math.round(y));
     }
 
-    _keepAllOnScreen() {
+    /* The screen layout a place belongs to: the size of the whole screen area (it swaps when a tablet turns). */
+    _layout() {
+        return `${global.stage.width}x${global.stage.height}`;
+    }
+
+    /* Entries saved before places existed have one x,y. File it under every orientation it fits, so a first drag in one
+     * orientation can't replace the only copy of the other. One that can't be on the screen as it is now is from the
+     * turned-around layout (x 1485 is a landscape place on a 1080-wide portrait screen). */
+    _givePlaces() {
+        const sw = global.stage.width, sh = global.stage.height;
+        for (const e of Object.values(this._conf.widgets)) {
+            if (!e || typeof e !== 'object' || (typeof e.places === 'object' && e.places !== null))
+                continue;
+            e.places = {};
+            if (!Number.isFinite(e.x) || !Number.isFinite(e.y))
+                continue;
+            const here = e.x < sw && e.y < sh, turned = e.x < sh && e.y < sw;
+            if (here || !turned)
+                e.places[`${sw}x${sh}`] = {x: e.x, y: e.y};
+            if (turned)
+                e.places[`${sh}x${sw}`] = {x: e.x, y: e.y};
+        }
+    }
+
+    /* Where a widget goes on the screen as it is now: its place for this layout, else its last place anywhere. */
+    _savedPlace(id) {
+        const e = this._conf.widgets[id];
+        if (!e)
+            return null;
+        const p = e.places?.[this._layout()];
+        if (p && Number.isFinite(p.x) && Number.isFinite(p.y))
+            return p;
+        return Number.isFinite(e.x) && Number.isFinite(e.y) ? {x: e.x, y: e.y} : null;
+    }
+
+    /* The screens changed (a tablet turned, a monitor came or went): each widget goes to its place for the new layout,
+     * kept on screen. Squeezing it onto a smaller screen is not saved, so its place for the old layout stays. */
+    _placeAll() {
         for (const w of this._widgets.values()) {
             this._applySize(w);
+            if (this._gesture?.w !== w) {
+                const p = this._savedPlace(w.id);
+                if (p)
+                    w.actor.set_position(p.x, p.y);
+            }
             this._keepOnScreen(w);
         }
     }
@@ -365,9 +410,11 @@ export class DeskWidgets {
     }
 
     _remember(w) {
-        this._conf.widgets[w.id] = {
-            x: Math.round(w.actor.x), y: Math.round(w.actor.y), zoom: Number(w.zoom.toFixed(3)),
-        };
+        const x = Math.round(w.actor.x), y = Math.round(w.actor.y);
+        const old = this._conf.widgets[w.id];
+        const places = typeof old?.places === 'object' && old.places !== null ? old.places : {};
+        places[this._layout()] = {x, y};
+        this._conf.widgets[w.id] = {x, y, zoom: Number(w.zoom.toFixed(3)), places};
         this._saveConf();
     }
 
