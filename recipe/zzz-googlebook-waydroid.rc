@@ -48,6 +48,12 @@ on early-init
 on early-init
     setprop ro.lmk.swap_compression_ratio 0
 
+# Android's init mounts the kernel's list of FUSE connections, and vold aborts every connection on it when the framework
+# starts. The list is the whole machine's, so each GBOS boot also cut off the PC's own FUSE mounts: the GNOME network folder
+# (gvfs), the Flatpak file portal, AppImages. Take the list away again before vold runs; with an empty folder it aborts nothing.
+on init
+    umount /sys/fs/fuse/connections
+
 # netd's one-shot setup: same as /system/etc/init/netd.rc but without reboot_on_failure,
 # so a failure doesn't take the container down while we debug it.
 service netd1shot /system/bin/netd oneshot

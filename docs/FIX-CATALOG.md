@@ -46,6 +46,7 @@ obfuscated and change between versions.
 | `system_server` crashes after a wake: `ArrayIndexOutOfBoundsException` in `DevicePresenceProcessor` | [38](#38-system-crash-when-the-phone-reconnects-after-sleep) |
 | A closed app's window stays on the PC, frozen; `waydroid.open_windows` is 1 with no app open | [39](#39-a-closed-apps-window-stays-on-the-pc-frozen) |
 | Phone link drops every 45 s ("Looking for your nearby devices") while Wi-Fi socket stays up | [41](#41-phone-link-drops-every-45-seconds-looking-for-your-nearby-devices) |
+| Starting GBOS breaks the PC's network folders, Flatpak file access or AppImages ("Transport endpoint is not connected") | [42](#42-starting-gbos-cuts-off-the-pcs-own-fuse-mounts) |
 
 ---
 
@@ -548,6 +549,19 @@ Android 17 vendor): a JNI test fails with the image's library and passes with th
 *Cause:* both Play services (`com.google.android.gms`) and the Cross-device app (`com.google.ambient.streaming`) share Play services' `DtdiConnections` connection. When Play services upgrades the link to `WIFI_LAN` (`HIGH`) before `com.google.ambient.streaming` registers its capability listener (at boot, after `refresh_gms`, or when the service is restarted on a live connection), `DtdiConnections` sees bandwidth is requested as `ANY` (`Bandwidth is ANY; registering monitor but not upgrading`) and never emits a new `HIGH` event; `[nbz]` times out after 45 s, tries to disconnect, Play services refuses because its own channel is still open, and `[nbz]` retries in a permanent loop while `dumpsys notification` still reports `Connected` between timeouts.
 *Fix:* `gb-hub-link.sh` skips kicking `ForegroundDiscoveryService` when `phone_transport_up` sees an established Play services LAN socket (`kick_fail_streak + cast_repair_streak == 0`), and when no cast window is open (`maybe_recover_upgrade_loop` / `recover_upgrade_loop`), detects fresh `[nbz]` upgrade timeouts or unrouted `com.google.ambient.streaming` buffers on an active socket and resets both `com.google.ambient.streaming` and `com.google.android.gms` together so `ForegroundDiscoveryService` catches the fresh `LOW -> HIGH` upgrade cleanly (rate-limited to at most once every 300 s).
 *Where:* `host/phonehub/gb-hub-link.sh`. *Status:* verified live on one machine (dual reset re-established `com.google.ambient.streaming` channel and cleared the 45 s timeout loop).
+
+### 42. Starting GBOS cuts off the PC's own FUSE mounts
+*Symptom:* 10 to 20 seconds after GBOS starts, the PC's FUSE file systems die: `/run/user/<uid>/gvfs` answers "Transport endpoint
+is not connected" (network folders opened in GNOME Files), `xdg-document-portal` exits with status 21 (Flatpak apps lose file
+access), and a running AppImage would lose its files too. Seen on every start since at least 2026-12-09, so not tied to an image update.
+*Cause:* Android's `init.rc` mounts the kernel's list of FUSE connections (`mount fusectl none /sys/fs/fuse/connections`), and
+`vold` aborts every connection on that list when the framework starts (`abortFuse`, "Aborting fuse connection entry"). In a
+container that list is the whole machine's, so Android also aborts the PC's connections.
+*Fix:* `umount /sys/fs/fuse/connections` at `on init`, right after `init.rc` mounts it. With the folder empty, vold aborts nothing.
+Android's own storage does not need the list: its connections end by themselves when the process holding them exits.
+*Where:* `recipe/zzz-googlebook-waydroid.rc`. *Status:* verified on one machine (Intel, Android 17 vendor): the document portal and
+GNOME's network folder mount survived two GBOS starts. To bring them back after an older GBOS broke them:
+`systemctl --user restart xdg-document-portal`, and log out and in for the network folder.
 
 ---
 
