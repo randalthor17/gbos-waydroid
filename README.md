@@ -174,7 +174,7 @@ Work down the sidebar. Each page has one button, and every command is printed be
 |---|---|
 | 1-3 | Check your machine, download about 10 GB from the original publishers (checksummed), build in a work folder |
 | 4-6 | Optional backup, reset Waydroid onto GBOS, install everything on top |
-| 7 | Host services: Wi-Fi, LAN, Phone Hub, the GNOME menu and the network firewall |
+| 7 | Host services: Wi-Fi, LAN, the shared folder, Phone Hub, the GNOME menu and the network firewall |
 | 8-9 | Set the main user, sign in with the Google account your phone uses |
 | 10-11 | Set up and pair your phone |
 | 12-13 | Pick single- or multi-window mode, run the health check |

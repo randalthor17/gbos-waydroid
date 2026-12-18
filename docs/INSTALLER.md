@@ -102,7 +102,9 @@ the built system image once Waydroid holds its copy. It lists everything, with s
 ## 7. Host services
 
 Gives Android Wi-Fi and a presence on your network (Phone Hub needs both) and, with Phone Hub on, installs its services
-on your PC. Switch on **Share the Bluetooth adapter** if you want Android to use your PC's Bluetooth. On GNOME, leave
+on your PC. Switch on **Share the Bluetooth adapter** if you want Android to use your PC's Bluetooth. **Shared folder**
+(on by default) adds a "GBOS Shared" folder to your home folder that GBOS's Files app and file picker show too: the same
+files on both sides, nothing copied. Inside GBOS only the file picker reaches it, not other apps directly. On GNOME, leave
 **Phone Hub in the GNOME top bar** on to install the extension (on Wayland it appears after you log out and back in).
 Leave **Open the phone link only on networks you trust** on too: it adds a firewall rule for the phone-link ports. The
 network you are on at that moment is trusted, so run this step at home. When you later join a new network a

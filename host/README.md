@@ -37,7 +37,7 @@ leaves out the parts marked *GBOS only*.
 host/install-host.sh phonehub --work WORKDIR                                            # full GBOS, as your user
 host/install-host.sh integration --work WORKDIR                                         # or: GNOME Integration only
 host/install-host.sh gnome-extension                                                    # the top-bar menu
-sudo host/install-host.sh system lan wifi firewall                                     # root, full GBOS; add `bt` if wanted
+sudo host/install-host.sh system lan wifi share firewall                               # root, full GBOS; add `bt` if wanted
 sudo host/install-host.sh system firewall                                              # root, GNOME Integration (optional)
 ```
 

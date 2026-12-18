@@ -69,6 +69,7 @@ def config():
     home = os.path.expanduser("~")
     cfg = {"downloads": os.path.join(home, "gbos", "dl"), "work": os.path.join(home, "gbos", "work"),
            "source": "prebuilt", "phone_hub": True, "bluetooth": False, "gnome_extension": True, "firewall": True,
+           "shared_folder": True,
            "mode": None}
     try:
         with open(INSTALLER_CFG) as f:
@@ -508,12 +509,16 @@ def build_plan(base, head):
 
     # 2. root services
     parts = system_parts()
-    if parts and touched("host/system/", "host/install-host.sh"):
+    # the shared folder came after the first installs: add it where the host services are in and its switch is on
+    add = ["share"] if not gnome and cfg["shared_folder"] and "lan" in parts and "share" not in parts else []
+    if parts and (add or touched("host/system/", "host/install-host.sh")):
         if gnome:
             parts = [p for p in parts if p == "firewall"]
         if parts:
-            steps.append({"id": "system", "title": "Reinstall the root services (%s)" % ", ".join(parts),
-                          "argv": [host, "system"] + parts, "root": True})
+            title = "Reinstall the root services (%s)" % ", ".join(parts)
+            if add:
+                title += " and add the shared folder"
+            steps.append({"id": "system", "title": title, "argv": [host, "system"] + parts + add, "root": True})
 
     # 3. the overlay (full GBOS only)
     image_changed = []

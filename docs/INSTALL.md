@@ -213,7 +213,7 @@ and then:
 The Wi-Fi and LAN services are what make Android believe it is on your network; Phone Hub needs both.
 
 ```sh
-sudo host/install-host.sh system lan wifi firewall   # add `bt` to share the host Bluetooth adapter
+sudo host/install-host.sh system lan wifi share firewall   # add `bt` to share the host Bluetooth adapter
 host/install-host.sh phonehub --work $W              # takes the helper apps and the touch jar from the work folder
 host/install-host.sh gnome-extension                 # GNOME only: the top-bar Phone Hub menu
 ```
@@ -221,6 +221,10 @@ host/install-host.sh gnome-extension                 # GNOME only: the top-bar P
 `firewall` keeps the phone-link ports closed except on trusted networks. It needs NetworkManager. The networks connected
 at the moment you install it are trusted, so run this at home. Later, a notification asks about each new network;
 `~/.local/share/gbos/phonehub/gb-network-trust.py list` shows and changes the choices.
+
+`share` adds the folder `~/GBOS Shared`, which GBOS's Files app and file picker show as "GBOS Shared" (your PC's name
+under it). Both sides see the same files. `sudo host/install-host.sh system share --remove` takes it out again; your
+files stay in the folder.
 
 The phone windows, notifications and files need GTK 4, libadwaita, GStreamer (with the GTK 4 sink and H.264 plugins),
 `openssl`, `notify-send`, `zenity` and the gvfs WebDAV backend. `gbos-install.py check` reports each one that is

@@ -58,7 +58,7 @@ STATUS_ICON = {"ok": ("object-select-symbolic", "success"), "warn": ("dialog-war
 
 DEFAULTS = {"downloads": str(HOME / "gbos" / "dl"), "work": str(HOME / "gbos" / "work"),
             "backups": str(HOME / "gbos" / "backups"), "source": "prebuilt", "phone_hub": True, "bluetooth": False,
-            "multi_windows": False, "gnome_extension": True, "firewall": True, "phone_addr": "", "addons": str(HOME / "gbos" / "addons"),
+            "multi_windows": False, "gnome_extension": True, "firewall": True, "shared_folder": True, "phone_addr": "", "addons": str(HOME / "gbos" / "addons"),
             "kernel_tree": "", "mode": "full", "done": {}}
 
 # The steps a GNOME Integration install goes through (the phone link without GBOS); the others are GBOS's own.
@@ -1152,6 +1152,11 @@ class Window(Adw.ApplicationWindow):
         bt = switch_row(self, "Share the Bluetooth adapter", "Gives Android the host's Bluetooth (real devices, "
                                                              "and Phone Hub's nearby discovery)", "bluetooth")
         g.add(bt)
+        share = switch_row(self, "Shared folder", "\u201cGBOS Shared\u201d in your home folder, also in the sidebar of GBOS's "
+                           "Files app and in Android's file picker: the same files on both sides, no copying. Inside GBOS "
+                           "only the file picker reaches it. Your files stay in the folder if you turn this off.",
+                           "shared_folder")
+        g.add(share)
         gnome = "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper()
         ext = switch_row(self, "Phone Hub in the GNOME top bar",
                          "A GNOME Shell extension: shows whether your phone is linked, opens the phone's Mirror or "
@@ -1173,6 +1178,7 @@ class Window(Adw.ApplicationWindow):
 
         def on_mode(gn):
             bt.set_visible(not gn)
+            share.set_visible(not gn)
             p.blurb.set_markup("Installs the phone-link services for your user from the work folder: phone windows, "
                                "notifications, files, sound, and the re-arm server the phone app talks to. Nothing "
                                "for Waydroid. Details, ports and the trust model: <tt>host/README.md</tt>."
@@ -1194,12 +1200,18 @@ class Window(Adw.ApplicationWindow):
             if self.gnome:
                 return go_gnome()
             parts = ["system", "lan", "wifi"] + (["bt"] if self.cfg["bluetooth"] else [])
+            parts += ["share"] if self.cfg["shared_folder"] else []
             if self.cfg["phone_hub"] and self.cfg["firewall"] and shutil.which("nmcli"):
                 parts.append("firewall")
+            host = str(REPO / "host" / "install-host.sh")
+            script, title = '"$1" "${@:2}"', "sudo host/install-host.sh %s" % " ".join(parts)
+            # switched off after an earlier install: take it out again (the folder and its files stay)
+            if not self.cfg["shared_folder"] and os.path.exists("/etc/systemd/system/gb-share.service"):
+                script += '\n"$1" system share --remove'
+                title += " ; sudo host/install-host.sh system share --remove"
             cmds = [self.session_stop(),
-                    Cmd(root=True, args=[str(REPO / "host" / "install-host.sh")] + parts,
-                        script='"$1" "${@:2}"\nwaydroid container restart',
-                        title="sudo host/install-host.sh %s ; sudo waydroid container restart" % " ".join(parts))]
+                    Cmd(root=True, args=[host] + parts, script=script + "\nwaydroid container restart",
+                        title=title + " ; sudo waydroid container restart")]
             if self.cfg["phone_hub"]:
                 cmds.append(Cmd(argv=[str(REPO / "host" / "install-host.sh"), "phonehub", "--work", self.W]))
                 if gnome and self.cfg["gnome_extension"]:
