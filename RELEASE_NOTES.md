@@ -1,6 +1,7 @@
-# GBOS Experience Stack for Linux — v0.8.2-pre
+# GBOS Experience Stack for Linux — v0.8.3-pre
 
-A fix release for multi-window mode, on top of
+A small fix for the desktop widgets, on top of
+[v0.8.2-pre](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.2-pre) (multi-window fixes),
 [v0.8.1-pre](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.1-pre) (touchscreen and network fixes) and
 [v0.8.0-pre](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.0-pre) (Android 17 underneath, Upgrade GBOS,
 ARM apps, GBOS Shared). Read their notes for everything that came with them.
@@ -10,32 +11,31 @@ Ubuntu 26.04) and one Pixel 7. Expect to read the docs and do some troubleshooti
 
 ## Fixes
 
-- **Multi-window mode: apps opened from the PC's app menu showed only their title bar**, with the desktop showing
-  through below it, while the app ran and played sound. On the newer Googlebook image Android draws its windows with
-  rounded corners, which the PC's composer can't draw, so the app's picture never reached its window. In multi-window
-  mode GBOS now gives windows square corners. The full GBOS window keeps its rounded ones.
-- **Closing a window from the PC's app menu lagged** up to two seconds before it left the screen. It now goes about half a
-  second after you press its X.
+- **Phone widgets on the GNOME desktop forgot where they were after the screen turned.** On a convertible, turning to
+  portrait pushed widgets back onto the narrower screen, and turning back to landscape left them there. Each widget now
+  remembers a place for each screen layout and goes back to it when the screen turns back. Moving a widget in one
+  orientation doesn't change where it sits in the other. Places saved by earlier versions carry over.
 
 ## What's in this release
 
-- **Source** (`gbos-0.8.2-pre-src.tar.gz`): the whole repository.
+- **Source** (`gbos-0.8.3-pre-src.tar.gz`): the whole repository.
 - **Prebuilt Android binaries** (`input-bridge`, `vpd-stub`, `libgb-sf-waydroid.so`, `libgb-hwc-waydroid.so`,
   `libnative_bridge_vdso.so`, `vulkan.hybrid64.so`), checked against the committed [`prebuilt.sha256`](prebuilt.sha256)
-  on download. They are the same as in v0.8.1-pre.
+  on download. They are the same as in v0.8.1-pre and v0.8.2-pre.
 
 ```sh
 installer/gbos-install.py fetch-prebuilt \
-  --url https://github.com/thewraith420/gbos-waydroid/releases/download/v0.8.2-pre --dest DIR
+  --url https://github.com/thewraith420/gbos-waydroid/releases/download/v0.8.3-pre --dest DIR
 ```
 
 GBOS Cast (1.38) and the phone helper (v63) are built from source by the installer.
 
 ## Upgrading
 
-- **From v0.8.0-pre or v0.8.1-pre:** `git pull`, then **Update features** on the installer's Update page (or
-  `installer/gbos-install.py update`, as your normal user). It bakes the change in and restarts GBOS and the phone-link
-  services (open phone windows close). No Upgrade GBOS this time.
+- **From v0.8.0-pre, v0.8.1-pre or v0.8.2-pre:** `git pull`, then **Update features** on the installer's Update page (or
+  `installer/gbos-install.py update`, as your normal user), then log out and back in to load the new GNOME extension.
+  Coming from v0.8.0-pre or v0.8.1-pre, the update also bakes in v0.8.2-pre's multi-window fix and restarts GBOS and
+  the phone-link services (open phone windows close). No Upgrade GBOS this time.
 - **From v0.7.0-pre:** follow [v0.8.0-pre's upgrade steps](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.0-pre):
   Update features, then reopen the installer and press **Upgrade GBOS**. The later fixes come along.
 
