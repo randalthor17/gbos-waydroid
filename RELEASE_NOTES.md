@@ -1,47 +1,49 @@
-# GBOS Experience Stack for Linux — v0.8.1-pre
+# GBOS Experience Stack for Linux — v0.8.2-pre
 
-A fix release on top of [v0.8.0-pre](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.0-pre) (Android 17
-underneath, Upgrade GBOS, ARM apps, GBOS Shared). Read its notes for everything that came with it.
+A fix release for multi-window mode, on top of
+[v0.8.1-pre](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.1-pre) (touchscreen and network fixes) and
+[v0.8.0-pre](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.0-pre) (Android 17 underneath, Upgrade GBOS,
+ARM apps, GBOS Shared). Read their notes for everything that came with them.
 
 **Preview quality.** Built and run on the developer's two machines (a Debian 13 laptop and an HP Chromebook x360 with
 Ubuntu 26.04) and one Pixel 7. Expect to read the docs and do some troubleshooting.
 
 ## Fixes
 
-- **Touchscreens: fingers moved ten times too far.** A small swipe flung the app drawer, and apps that need precise taps
-  could ignore them. A setting meant for touchpad scrolling multiplied every touch. Touchpad two-finger scroll keeps
-  the same speed.
-- **After an update, GBOS could lose its network connection to your LAN** until the PC was rebooted. Updates replaced the
-  PC's network services but left the old copies running under a running GBOS, and a PC that only suspends kept them
-  for good. Update now restarts them while GBOS is stopped for the update.
+- **Multi-window mode: apps opened from the PC's app menu showed only their title bar**, with the desktop showing
+  through below it, while the app ran and played sound. On the newer Googlebook image Android draws its windows with
+  rounded corners, which the PC's composer can't draw, so the app's picture never reached its window. In multi-window
+  mode GBOS now gives windows square corners. The full GBOS window keeps its rounded ones.
+- **Closing a window from the PC's app menu lagged** up to two seconds before it left the screen. It now goes about half a
+  second after you press its X.
 
 ## What's in this release
 
-- **Source** (`gbos-0.8.1-pre-src.tar.gz`): the whole repository.
+- **Source** (`gbos-0.8.2-pre-src.tar.gz`): the whole repository.
 - **Prebuilt Android binaries** (`input-bridge`, `vpd-stub`, `libgb-sf-waydroid.so`, `libgb-hwc-waydroid.so`,
   `libnative_bridge_vdso.so`, `vulkan.hybrid64.so`), checked against the committed [`prebuilt.sha256`](prebuilt.sha256)
-  on download. New in this release: `input-bridge` (the touch fix). The others are the same as in v0.8.0-pre.
+  on download. They are the same as in v0.8.1-pre.
 
 ```sh
 installer/gbos-install.py fetch-prebuilt \
-  --url https://github.com/thewraith420/gbos-waydroid/releases/download/v0.8.1-pre --dest DIR
+  --url https://github.com/thewraith420/gbos-waydroid/releases/download/v0.8.2-pre --dest DIR
 ```
 
 GBOS Cast (1.38) and the phone helper (v63) are built from source by the installer.
 
 ## Upgrading
 
-- **From v0.8.0-pre:** `git pull`, then **Update features** on the installer's Update page (or
-  `installer/gbos-install.py update`, as your normal user). It downloads the new `input-bridge`, bakes it in and
-  restarts GBOS. No Upgrade GBOS this time.
+- **From v0.8.0-pre or v0.8.1-pre:** `git pull`, then **Update features** on the installer's Update page (or
+  `installer/gbos-install.py update`, as your normal user). It bakes the change in and restarts GBOS and the phone-link
+  services (open phone windows close). No Upgrade GBOS this time.
 - **From v0.7.0-pre:** follow [v0.8.0-pre's upgrade steps](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.0-pre):
-  Update features, then reopen the installer and press **Upgrade GBOS**. This release's fixes come along.
+  Update features, then reopen the installer and press **Upgrade GBOS**. The later fixes come along.
 
 ## Known limits
 
 - **Upgrade GBOS has had few runs.** It moved one PC to the newer Googlebook image and later to the Android 17 vendor
   image. The other was moved by hand. Until you press **Keep it**, it needs free disk space for both copies of GBOS.
-- The touch fix was checked with touchpad scrolling. On a touchscreen it is still to be tried.
+- In multi-window mode, a window that sits behind another may still feel heavier than it should.
 - ARM apps were tested on Intel CPUs only.
 - The first minute or two after GBOS starts can be slow while Android settles.
 - Calls over Bluetooth have no echo cancellation, so headphones sound best. If people say you sound harsh, lower the
