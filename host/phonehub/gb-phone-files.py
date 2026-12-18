@@ -4,8 +4,12 @@
     Files (gvfs WebDAV) --http--> 127.0.0.1:8141 (this) --TLS, pinned--> phone helper PhoneFiles :8140
 
 GNOME opens WebDAV natively, so this serves the phone's storage as a local WebDAV share and relays every request to the
-phone helper over TLS (gbos_files_tls). While the phone answers, the share is mounted and a sidebar entry named after the
-phone is added; when the phone has been gone a while both are removed, as GBOS's own Files does with its "Pixel 7".
+phone helper over TLS (gbos_files_tls). While the phone answers, a sidebar entry named after the phone is added; when the
+phone has been gone a while it is removed, as GBOS's own Files does with its "Pixel 7".
+
+Opening the entry mounts the share, and GNOME lists that mount as a second entry named "<host>:<port>" (it cannot be
+renamed or hidden). So once no Files window shows the phone and the share has been unused for IDLE_DISCONNECT seconds,
+it is unmounted again and only the named entry is left.
 
 Why not GBOS's own phone storage: that is Google's cross-device link, which exists only inside GBOS and moved about
 0.2 MB/s (MEASURED 2026-12-03).
@@ -38,6 +42,8 @@ DAV_PORT = int(os.environ.get("GB_FILES_PORT", "8141"))
 READ_CHUNK = 4 << 20
 _LOCAL_HOST = re.compile(r"(?:[a-z0-9-]+\.localhost|localhost|127\.0\.0\.1|\[::1\])(?::%d)?" % DAV_PORT)
 OFFLINE_GRACE = 30          # seconds without the phone before the sidebar entry goes (a Wi-Fi blip keeps it)
+IDLE_DISCONNECT = int(os.environ.get("GB_FILES_IDLE", "120"))   # unused this long, and in no Files window: unmount
+_last_use = 0.0             # monotonic time of the last request from Files (0: none since the start)
 BOOKMARKS = os.path.join(os.path.expanduser("~"), ".config", "gtk-3.0", "bookmarks")
 
 
@@ -288,6 +294,8 @@ class Dav(BaseHTTPRequestHandler):
             self.close_connection = True
             self._send(403, b"forbidden")
             return False
+        global _last_use
+        _last_use = time.monotonic()
         return True
 
     # ---- helpers
@@ -599,9 +607,55 @@ def _gio(*args):
         return None
 
 
+def files_window_shows(uri):
+    """A Files window is showing something under URI. Asks Files itself (org.freedesktop.FileManager1, which the
+    desktop icons use too), and only when it is running: calling the name would start it. When unsure: True."""
+    def call(*args):
+        r = subprocess.run(["gdbus", "call", "--session", *args], capture_output=True, text=True, timeout=10)
+        if r.returncode != 0:
+            raise OSError(r.stderr.strip())
+        return r.stdout
+    try:
+        if "true" not in call("--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                              "--method", "org.freedesktop.DBus.NameHasOwner", "org.freedesktop.FileManager1"):
+            return False
+        return uri.rstrip("/") in call("--dest", "org.freedesktop.FileManager1", "--object-path", "/org/freedesktop/FileManager1",
+                                       "--method", "org.freedesktop.DBus.Properties.Get", "org.freedesktop.FileManager1",
+                                       "OpenWindowsWithLocations")
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
+class IdleDisconnect:
+    """Unmounts the share once Files has stopped using it (see the module docstring)."""
+
+    def __init__(self):
+        self.done = 0.0            # the _last_use already dealt with: nothing to do until Files uses the share again
+        self.next_check = 0.0
+
+    def tick(self, name):
+        now = time.monotonic()
+        if not name or _last_use <= self.done or now - _last_use < IDLE_DISCONNECT or now < self.next_check:
+            return
+        uri = dav_uri(name)
+        if files_window_shows(uri):
+            self.next_check = now + 30
+            return
+        seen = _last_use
+        r = _gio("mount", "-u", uri)
+        err = (r.stderr or "").strip() if r else "gio failed"
+        if r and r.returncode == 0:
+            log(f"{name}: unused for {IDLE_DISCONNECT} s and in no Files window: disconnected (the sidebar entry stays)")
+        elif "busy" in err.lower():
+            self.next_check = now + 60          # an app still has a file from the phone open: try again later
+            return
+        self.done = seen                        # unmounted, or it was not mounted at all
+
+
 def mount_loop(stop):
     shown = None          # the name the sidebar entry was added under
     last_ok = 0.0
+    idle = IdleDisconnect()
     while not stop.is_set():
         try:
             name = PHONE.hello()
@@ -620,6 +674,10 @@ def mount_loop(stop):
                 log(f"phone gone ({e}): sidebar entry removed")
         except Exception as e:
             log(f"watch: {type(e).__name__}: {e}")
+        try:
+            idle.tick(shown)
+        except Exception as e:
+            log(f"idle disconnect: {type(e).__name__}: {e}")
         stop.wait(5)
 
 
