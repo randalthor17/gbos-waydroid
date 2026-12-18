@@ -728,17 +728,20 @@ def handle_client(conn, addr):
 _HEADS_UP_SCRIPT = (
     'if [ "$(getprop waydroid.active_apps 2>/dev/null)" = "com.google.ambient.streaming" ] '
     '&& [ "$(getprop waydroid.open_windows 2>/dev/null)" = "0" ] '
-    '&& ! dumpsys activity activities 2>/dev/null | grep -q "ActivityRecord{.*AppCastActivity"; then '
+    '&& [ "$(dumpsys activity activities 2>/dev/null | grep -c "ActivityRecord{.*AppCastActivity")" = 0 ]; then '
     'setprop waydroid.active_apps none; echo "parked stale ambient surface"; fi; '
     'last=""; seen=""; '
     'while true; do '
     'a=$(getprop waydroid.active_apps 2>/dev/null); '
+    'd=$(date +"%m-%d %H:%M:%S.%N"); since="${d%??????}"; '
     # Android 17's Googlebook framework does not clear waydroid.active_apps when an app's last window closes (stock
     # Waydroid's framework does). The compositor then keeps the closed window's last frame on the PC for good. So:
     # once the named app has had a window and no app windows are left, reset it. "seen" avoids resetting it in the
     # moment between "waydroid app launch" setting the name and the window existing.
     'if [ -n "$a" ] && [ "$a" != none ] && [ "$a" != multi ] && [ "$a" != Waydroid ]; then '
-    'if dumpsys activity activities 2>/dev/null | grep -q "type=standard"; then seen="$a"; '
+    # The whole dump is read (grep -c, not -q): a dump cut off by an early exit logs an error with a stack trace.
+    'n=$(dumpsys activity activities 2>/dev/null | grep -c "type=standard"); '
+    'if [ "${n:-0}" != 0 ]; then seen="$a"; '
     'elif [ "$seen" = "$a" ]; then setprop waydroid.active_apps none; echo "cleared the leftover window of $a"; seen=""; fi; '
     'else seen=""; fi; '
     'if [ "$a" = "Waydroid" ]; then want=1; else want=0; fi; '
@@ -750,7 +753,10 @@ _HEADS_UP_SCRIPT = (
     'fi; '
     'last="$want"; '
     'fi; '
-    'sleep 2; '
+    # Wait 2 s, or less: Android logging a task's removal wakes the loop at once, so a closed window leaves the PC about
+    # half a second after its X (it lingered up to 2 s plus the check). An error from logcat falls back to a plain sleep.
+    'timeout 2 logcat -b events -T "$since" -m 1 -s wm_task_removed >/dev/null 2>&1; r=$?; '
+    '[ "$r" = 0 ] || [ "$r" = 124 ] || sleep 2; '
     'done'
 )
 

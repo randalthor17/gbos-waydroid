@@ -117,12 +117,20 @@ on early-init
 on early-init
     setprop debug.sf.disable_hwc_overlays 1
 
+# Rounded window corners: on the newer Googlebook image an app inside a rounded desktop window is drawn by SurfaceFlinger
+# (the composer cannot round corners), into the one full-screen picture that only the full GBOS window shows. In
+# multi-window mode each app gets its own PC window from its own layers, so its content was missing: only the title bar
+# came through. Square corners keep the layers the composer's. SystemUI reads this when it starts. The window shadow
+# stays on: the shadowed task layer is what tells libgb-sf-waydroid.so which task a window belongs to (without it a new
+# window's first frames got a made-up task id and left a second, frozen window behind).
 on property:persist.waydroid.multi_windows=true
     setprop debug.sf.disable_hwc_overlays 0
     setprop waydroid.blacklist_apps com.google.android.apps.nexuslauncher:com.android.launcher3
+    setprop persist.wm.debug.desktop_use_rounded_corners false
 
 on property:persist.waydroid.multi_windows=false
     setprop debug.sf.disable_hwc_overlays 1
+    setprop persist.wm.debug.desktop_use_rounded_corners true
 
 # Wrap surfaceflinger so libgb-sf-waydroid.so is LD_PRELOADed only when multi_windows or sf_layer_names is enabled.
 service surfaceflinger /system/bin/sh /system/bin/gb-surfaceflinger.sh

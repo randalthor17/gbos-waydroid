@@ -49,6 +49,7 @@ obfuscated and change between versions.
 | Starting GBOS breaks the PC's network folders, Flatpak file access or AppImages ("Transport endpoint is not connected") | [42](#42-starting-gbos-cuts-off-the-pcs-own-fuse-mounts) |
 | GBOS has no LAN (no `eth1`) after an update; `gb-lan` logs `No such file or directory: '/root/.local/share/waydroid/...'` | [43](#43-after-an-update-the-pc-keeps-running-the-old-network-services) |
 | On a touchscreen, a small finger movement flings or drags far; taps register as drags | [44](#44-touchscreen-fingers-move-ten-times-too-far) |
+| Multi-window mode: an app opened from the PC's app menu shows only its title bar, the rest see-through | [45](#45-multi-window-apps-show-only-their-title-bar) |
 
 ---
 
@@ -588,6 +589,26 @@ arrive on the same device, so they were multiplied too (a second finger even rel
 positions through unchanged. Both vendor images read the property (it is set at every boot, not stored in `/data`).
 *Where:* `recipe/zzz-googlebook-waydroid.rc`, `native/input-bridge.c`. *Status:* touchpad scroll checked on a laptop without a
 touchscreen (same feel as before); the touchscreen itself not yet tested.
+
+### 45. Multi-window apps show only their title bar
+*Symptom:* in multi-window mode, an app opened from the PC's app menu (Calendar, YouTube, Tetris) gets its own PC window
+showing only Android's title bar (and sometimes the app's toolbar); below it the desktop shows through, while the app
+runs and plays sound. Apps without Android's title bar draw. The full GBOS window is fine. `dumpsys SurfaceFlinger` lists
+the app's layers as `CLIENT`, and hwcomposer's layer-set log marks them `[skip]`.
+*Cause:* since Googlebook 17.CL3B.260622.301.R2, a desktop window has rounded corners and a box shadow. The composer cannot
+draw either, so SurfaceFlinger draws those layers itself, into the one full-screen picture. Multi-window mode builds each
+PC window from that app's own layers and never shows the full-screen picture, so the content was missing. SystemUI's
+`persist.wm.debug.desktop_use_rounded_corners` and `..._use_window_shadows` switch the two off. Turning the shadow off as
+well broke something else: the shadowed task layer is how `libgb-sf-waydroid.so` names a layer's task, so a new window's
+first frames got a made-up task id (`900000` + a hash of the package), and the PC kept a second, frozen copy that took no
+input.
+*Fix:* in multi-window mode the rc sets `persist.wm.debug.desktop_use_rounded_corners false` (and `true` again in
+single-window mode); the shadow stays on. The task layer still goes to the full-screen picture, which only costs the
+shadow a PC window doesn't need. Closing such a window also lagged: entry 39's watcher looked every 2 s, and now wakes on
+Android's `wm_task_removed` event, so the window goes about half a second after its X.
+*Where:* `recipe/zzz-googlebook-waydroid.rc`, `host/phonehub/gb-link-daemon.py` (`_HEADS_UP_SCRIPT`). *Status:* drawing and
+input verified on one machine (Photos, Calendar) with the property set by hand; the rc line and the faster close not yet
+through a restart.
 
 ---
 
