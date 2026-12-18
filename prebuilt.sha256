@@ -1,6 +1,6 @@
 # Expected sha256 of the prebuilt release assets. Written by tools/make-release.sh; the installer checks downloads against it.
 # Format: sha256  size  name  note
-df4ac370b31844cfa50a5e964505f47e1e2c3f8285c8d4c5b06dd0f47538054b  20416  input-bridge  NDK r27c build, reproducible
+dfff056bb3effe8d8672aafc0628f9070a37c4633b5a69be793038babab6f34b  20064  input-bridge  NDK r27c build, reproducible
 3d7ca7d60f28b88971e103f5d338817c1b7cc17fb2920b98cc18945af8f685bd  6712  vpd-stub  NDK r27c build, reproducible
 c60159d3a285ad4d27152fb28e9090ae09a5f3192fa188eb281e3e15845c16b7  16952  libgb-sf-waydroid.so  NDK r27c build, reproducible
 131debf97de7cbeead22fc3d4aa355c238e982c71e80c31a82f1c5e47ce9ede1  22344  libgb-hwc-waydroid.so  NDK r27c build, reproducible

@@ -1,117 +1,47 @@
-# GBOS Experience Stack for Linux — v0.8.0-pre
+# GBOS Experience Stack for Linux — v0.8.1-pre
 
-Preview release. The big changes: **Android 17 underneath**, from a newer Googlebook image and an Android 17 vendor
-image, installed from the installer's new **Upgrade GBOS** button; **ARM apps work again** on the new image; and a
-**shared folder** that the PC and GBOS both see.
+A fix release on top of [v0.8.0-pre](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.0-pre) (Android 17
+underneath, Upgrade GBOS, ARM apps, GBOS Shared). Read its notes for everything that came with it.
 
 **Preview quality.** Built and run on the developer's two machines (a Debian 13 laptop and an HP Chromebook x360 with
-Ubuntu 26.04) and one Pixel 7. Expect to read the docs and do some troubleshooting. Back up first: on a new install,
-`gbos-image.sh` resets Waydroid.
+Ubuntu 26.04) and one Pixel 7. Expect to read the docs and do some troubleshooting.
 
-**Prerequisite:** for full GBOS, a working Waydroid install, binder included. GNOME Integration needs no Waydroid.
+## Fixes
 
-> **Upgrading from v0.7.0-pre?** `git pull`, run **Update** in the installer, then reopen it and press
-> **Upgrade GBOS**. Your accounts, apps and data stay. See [Upgrading](#upgrading-from-v070-pre).
-
-## New since v0.7.0-pre
-
-### Android 17 underneath
-
-- GBOS now runs on Googlebook **17.CL3B.260622.301.R2** with an **Android 17 vendor image** (LineageOS 24.0 for
-  Waydroid, WayDroid-ATV build 20261017). Before, it ran on an older Googlebook image with an Android 16 vendor image.
-- **Upgrade GBOS** on the installer's Update page does the whole move: it downloads only the images that changed,
-  saves your current GBOS, installs the new one, starts it and checks that it works. Then you press **Keep it**, or
-  **Go back** to have everything as it was. If the upgrade is cut off, the page offers to finish it or go back.
-- GBOS runs without sensors on the new vendor image, which would otherwise show Android ten made-up ones.
-
-### ARM apps
-
-On the new Googlebook image, Google's ARM translator needs a piece the image doesn't ship, so ARM-only apps crashed
-on start. GBOS now builds that piece from Android's open source and puts it in place. Two ARM-only games were tested
-and play.
-
-### GBOS Shared
-
-A folder named **GBOS Shared** in your home folder that GBOS sees as well. It shows in the sidebar of GBOS's Files
-app and in Android's file picker, with your PC's name under it, and in the sidebar of your PC's Files. Both sides see
-the same files, with nothing copied. It's a switch on the installer's Host services step, on by default. Inside GBOS,
-apps reach it through the file picker, not by path.
-
-### Startup and memory
-
-- Android's low-memory killer read a PC's swap as nearly full when it was nearly empty, and killed apps all through
-  startup (about 220 in the first minutes, and the login screen restarted over and over). It now reads the real free
-  swap: no kills at startup.
-- At most 50 apps stay cached in the background, so memory comes back after a busy start.
-- Fixed a crash of Android's system when the phone reconnected after the PC slept.
-
-### Phone link
-
-- When Google's Cross-Device link inside GBOS got stuck dropping every 45 seconds ("Looking for your nearby
-  devices"), it now recovers by itself.
-- After GBOS restarts, the phone link reconnects right away instead of waiting out an earlier back-off. App Cast no
-  longer needs **Reconnect** after a restart.
-- **Pair phone** in the dialer: when calls need the phone paired again, it opens the phone's "Pair new device" page in
-  a phone window next to the PC's Bluetooth settings. It asks for the PIN if the phone is locked. Once they pair, it
-  closes both and reopens the dialer.
-- The phone's second entry in Files goes away again a couple of minutes after Files stops showing the phone.
-
-### Fixes
-
-- **Starting GBOS cut off the PC's own FUSE mounts**: GNOME's network folders, the Flatpak file portal, AppImages.
-  Android aborted every FUSE connection on the machine at boot. It no longer does.
-- A closed app could leave its window on the PC, frozen. It now clears within a few seconds.
-- Bluetooth no longer falls back to Android's simulated radio when GBOS is slow to get a network at boot.
-- The LAN service found the wrong data folder on some installs.
-
-### Installer
-
-- `try.sh` is now `gbos-image.sh` and `bake-apps.sh` is now `gbos-overlay.sh`. The old names still work.
-- The Update page has two parts: **GBOS System Update** (a new base image: Upgrade GBOS, Keep it, Go back) and
-  **Features and fixes** (everything else).
-- Wording and output cleaned up throughout.
+- **Touchscreens: fingers moved ten times too far.** A small swipe flung the app drawer, and apps that need precise taps
+  could ignore them. A setting meant for touchpad scrolling multiplied every touch. Touchpad two-finger scroll keeps
+  the same speed.
+- **After an update, GBOS could lose its network connection to your LAN** until the PC was rebooted. Updates replaced the
+  PC's network services but left the old copies running under a running GBOS, and a PC that only suspends kept them
+  for good. Update now restarts them while GBOS is stopped for the update.
 
 ## What's in this release
 
-- **Source** (`gbos-0.8.0-pre-src.tar.gz`): the whole repository.
+- **Source** (`gbos-0.8.1-pre-src.tar.gz`): the whole repository.
 - **Prebuilt Android binaries** (`input-bridge`, `vpd-stub`, `libgb-sf-waydroid.so`, `libgb-hwc-waydroid.so`,
   `libnative_bridge_vdso.so`, `vulkan.hybrid64.so`), checked against the committed [`prebuilt.sha256`](prebuilt.sha256)
-  on download. New in this release: `libgb-hwc-waydroid.so` (works with both vendor images) and
-  `libnative_bridge_vdso.so` (the ARM translator's missing piece). The others are the same as in v0.7.0-pre.
+  on download. New in this release: `input-bridge` (the touch fix). The others are the same as in v0.8.0-pre.
 
 ```sh
 installer/gbos-install.py fetch-prebuilt \
-  --url https://github.com/thewraith420/gbos-waydroid/releases/download/v0.8.0-pre --dest DIR
+  --url https://github.com/thewraith420/gbos-waydroid/releases/download/v0.8.1-pre --dest DIR
 ```
 
 GBOS Cast (1.38) and the phone helper (v63) are built from source by the installer.
 
-## Upgrading from v0.7.0-pre
+## Upgrading
 
-You don't need to reinstall, and **don't run `gbos-image.sh` by hand** on its own (on a new install it resets
-Waydroid).
-
-1. `git pull` in your copy of the repository.
-2. Open the installer (`installer/gbos-installer-gui.py`), go to **Update**, press **Check for updates**, then
-   **Update features**. This brings the new installer and leaves GBOS itself alone. Have **Wireless debugging** on, so
-   the phone gets helper v63.
-3. Close and reopen the installer. The Update page now shows **Upgrade GBOS**. It downloads about 8 GB (the
-   Googlebook image and the vendor image), so use a fast network and keep the PC plugged in. It asks for your
-   password once the download is done, and waits for you.
-4. GBOS starts on Android 17. Use it for a while, then press **Keep it** (deletes the saved copy and frees its space)
-   or **Go back**.
-5. Log out and back in if it offers to, so GNOME loads the new extension.
-
-In a terminal: `installer/gbos-install.py update status`, then `installer/gbos-install.py update`, as your normal user
-(never with sudo). For the upgrade itself, see [docs/INSTALL.md](docs/INSTALL.md).
-
-Coming from an older version? Read the [releases page](https://github.com/thewraith420/gbos-waydroid/releases):
-v0.5.0-pre encrypted the phone link, and the phone has to be paired again.
+- **From v0.8.0-pre:** `git pull`, then **Update features** on the installer's Update page (or
+  `installer/gbos-install.py update`, as your normal user). It downloads the new `input-bridge`, bakes it in and
+  restarts GBOS. No Upgrade GBOS this time.
+- **From v0.7.0-pre:** follow [v0.8.0-pre's upgrade steps](https://github.com/thewraith420/gbos-waydroid/releases/tag/v0.8.0-pre):
+  Update features, then reopen the installer and press **Upgrade GBOS**. This release's fixes come along.
 
 ## Known limits
 
-- **Upgrade GBOS has had few runs.** It moved one PC to the newer Googlebook image. The move to the Android 17 vendor
-  image was done by hand on the other. Until you press **Keep it**, it needs free disk space for both copies of GBOS.
+- **Upgrade GBOS has had few runs.** It moved one PC to the newer Googlebook image and later to the Android 17 vendor
+  image. The other was moved by hand. Until you press **Keep it**, it needs free disk space for both copies of GBOS.
+- The touch fix was checked with touchpad scrolling. On a touchscreen it is still to be tried.
 - ARM apps were tested on Intel CPUs only.
 - The first minute or two after GBOS starts can be slow while Android settles.
 - Calls over Bluetooth have no echo cancellation, so headphones sound best. If people say you sound harsh, lower the
