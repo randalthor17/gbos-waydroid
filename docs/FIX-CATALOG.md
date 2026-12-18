@@ -47,6 +47,8 @@ obfuscated and change between versions.
 | A closed app's window stays on the PC, frozen; `waydroid.open_windows` is 1 with no app open | [39](#39-a-closed-apps-window-stays-on-the-pc-frozen) |
 | Phone link drops every 45 s ("Looking for your nearby devices") while Wi-Fi socket stays up | [41](#41-phone-link-drops-every-45-seconds-looking-for-your-nearby-devices) |
 | Starting GBOS breaks the PC's network folders, Flatpak file access or AppImages ("Transport endpoint is not connected") | [42](#42-starting-gbos-cuts-off-the-pcs-own-fuse-mounts) |
+| GBOS has no LAN (no `eth1`) after an update; `gb-lan` logs `No such file or directory: '/root/.local/share/waydroid/...'` | [43](#43-after-an-update-the-pc-keeps-running-the-old-network-services) |
+| On a touchscreen, a small finger movement flings or drags far; taps register as drags | [44](#44-touchscreen-fingers-move-ten-times-too-far) |
 
 ---
 
@@ -562,6 +564,30 @@ Android's own storage does not need the list: its connections end by themselves 
 *Where:* `recipe/zzz-googlebook-waydroid.rc`. *Status:* verified on one machine (Intel, Android 17 vendor): the document portal and
 GNOME's network folder mount survived two GBOS starts. To bring them back after an older GBOS broke them:
 `systemctl --user restart xdg-document-portal`, and log out and in for the network folder.
+
+### 43. After an update the PC keeps running the old network services
+*Symptom:* the health check's Network test fails: the container has `eth0`, `wlan0` and `wlan1` but no `eth1`, while the phone
+link still works over the other routes. `journalctl -u gb-lan` repeats `No such file or directory:
+'/root/.local/share/waydroid/data/local/tmp/gb-lan.conf.tmp'` every few seconds, from a process started days before the update.
+*Cause:* `host/install-host.sh` does not restart `gb-lan` and `gb-wifi-host` under a running GBOS (it would pull the network
+away), and leaves the new copy for the next boot. A PC that only ever suspends never gets there, so it kept a copy from before the
+fix that reads Waydroid's data folder from `config_session`.
+*Fix:* `gbos-overlay.sh` runs with GBOS stopped (Update's bake and Upgrade GBOS both go through it), so it restarts each of the two
+that started before its installed file changed.
+*Where:* `recipe/gbos-overlay.sh`. *Status:* the restart condition tested with a stand-in `systemctl`; not yet run on a PC.
+By hand: stop GBOS, `sudo systemctl restart gb-lan gb-wifi-host`, start GBOS (or reboot).
+
+### 44. Touchscreen fingers move ten times too far
+*Symptom:* on a PC with a touchscreen, scrolling the app drawer flings hard from a tiny movement, and apps that need precise
+taps can ignore them (the slight jitter of a tap is enough to become a drag). Touchpad two-finger scroll is fine.
+*Cause:* hwcomposer turns touchpad scroll into a one-finger swipe on the touchscreen device, moving
+`persist.waydroid.scroll_sensitivity` x display scale pixels per scroll step. The rc set it to `1.0` (parsed as 1), about one pixel
+per step, too little to scroll, so `input-bridge` multiplied every touch position by 10 from where the gesture started. Real fingers
+arrive on the same device, so they were multiplied too (a second finger even relative to the first finger's start).
+*Fix:* the rc sets `scroll_sensitivity` to 10, the same touchpad speed, made by hwcomposer itself, and `input-bridge` passes
+positions through unchanged. Both vendor images read the property (it is set at every boot, not stored in `/data`).
+*Where:* `recipe/zzz-googlebook-waydroid.rc`, `native/input-bridge.c`. *Status:* touchpad scroll checked on a laptop without a
+touchscreen (same feel as before); the touchscreen itself not yet tested.
 
 ---
 

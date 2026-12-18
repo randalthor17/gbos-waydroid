@@ -242,4 +242,16 @@ ln -sfn media_codecs_google_c2.xml "$OV/vendor/etc/media_codecs_c2.xml"
 # `waydroid init -f` (run by gbos-image.sh) deletes overlay_rw, where it used to live.
 bash "$W/fix-storage-persist.sh" >/dev/null && echo "storage fix written to the persistent overlay layer"
 
+# The PC's halves of the network (host/install-host.sh lan, wifi) are not restarted under a running GBOS, so an update
+# installs their new copy for "the next boot", and a PC that only ever suspends kept running the old one for good
+# (FOUND 2026-12-17: an x360 ran a 5-day-old gb-lan that looked in the wrong data folder, so GBOS had no LAN). GBOS is
+# stopped here: restart each one that started before its installed file changed.
+for s in gb-lan:gb-lan.py gb-wifi-host:wifi-hwsim.sh; do
+    unit=${s%%:*} file=/usr/local/sbin/${s#*:}
+    started=$(systemctl show -p ActiveEnterTimestamp --value --timestamp=unix "$unit" 2>/dev/null | tr -d @)
+    if [ -f "$file" ] && [ -n "$started" ] && [ "$started" -lt "$(stat -c %Y "$file")" ] && systemctl -q is-active "$unit"; then
+        systemctl restart "$unit" && echo "restarted $unit: it was still running the copy from before the last update"
+    fi
+done
+
 echo "Done. The overlay is in place; it applies the next time GBOS starts."

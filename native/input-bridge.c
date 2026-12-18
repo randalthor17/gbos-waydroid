@@ -236,8 +236,6 @@ static int open_src(const char *path) {               // initial open: wait up t
     return -1;
 }
 
-#define SCROLL_MULT 10
-
 // Tear down a pointer/touch uinput device and remove its event node (EventHub sees IN_DELETE and drops it).
 static void destroy_dev(int fd, int type) {
     if (fd < 0) return;
@@ -259,7 +257,7 @@ int main(void) {
         { "/dev/input/wl_touch_events",    "waydroid_touchscreen", 2, -1, -1, 0, -1, 0,0,0,0,0,0 },
     };
     int n = sizeof(m) / sizeof(m[0]);
-    int touch_active = 0, touch_has_ox = 0, touch_has_oy = 0, touch_ox = 0, touch_oy = 0;
+    int touch_active = 0;
     // Last touch event seen while a gesture is active (see the stale-gesture check in the loop).
     long long touch_last_ms = 0;
     umask(0);               // so mknod() below creates nodes 0666, not 0666 & ~umask (EventHub needs rw)
@@ -284,7 +282,7 @@ int main(void) {
                 LOGI("display size %dx%d -> %dx%d (%s): rebuilding pointer and touch devices",
                      g_ptr_w, g_ptr_h, w, h, from);
                 for (int i = 0; i < n; i++) if (m[i].type == 2) release_touch(m[i].ufd);
-                touch_active = 0; touch_has_ox = 0; touch_has_oy = 0;
+                touch_active = 0;
                 g_ptr_w = w; g_ptr_h = h;
                 for (int i = 0; i < n; i++) {
                     if (m[i].type != 1 && m[i].type != 2) continue;
@@ -309,7 +307,7 @@ int main(void) {
                 // A gesture in flight on the old node will never get its lift: end it now.
                 if (m[i].type == 2 && touch_active) {
                     release_touch(m[i].ufd);
-                    touch_active = 0; touch_has_ox = 0; touch_has_oy = 0;
+                    touch_active = 0;
                     LOGI("ended the touch gesture that was in flight on the replaced node");
                 }
             }
@@ -355,7 +353,7 @@ int main(void) {
                         for (int j = 0; j < n; j++) if (m[j].type == 2) release_touch(m[j].ufd);
                         LOGI("touch gesture stale (no lift for %lld ms) and the mouse moved; ended it",
                              now_ms() - touch_last_ms);
-                        touch_active = 0; touch_has_ox = 0; touch_has_oy = 0;
+                        touch_active = 0;
                     }
                     if (!m[i].haveprev && !touch_active) {
                         struct input_event te; memset(&te, 0, sizeof te);
@@ -397,8 +395,9 @@ int main(void) {
                     //    InputState::trackMotion clears the hovering stylus MotionMemento (otherwise
                     //    stylus palm rejection drops all TOUCHSCREEN events as "inconsistent event").
                     // 2) Assert/release BTN_TOUCH alongside ABS_MT_TRACKING_ID.
-                    // 3) Scale deltas from the gesture origin by SCROLL_MULT because hwcomposer's
-                    //    axis_value120 scaling shrinks each scroll step to ~1px (below touchSlop).
+                    // Positions pass through unchanged. Touchpad scroll arrives here as a one-finger swipe whose
+                    // step size is hwcomposer's persist.waydroid.scroll_sensitivity (set in the rc); scaling every
+                    // position here instead also multiplied real fingers on a touchscreen by 10.
                     if (e.type == EV_ABS && e.code == ABS_MT_TRACKING_ID) {
                         if (e.value >= 0) {
                             if (!touch_active) {
@@ -415,36 +414,12 @@ int main(void) {
                                 te.type = EV_KEY; te.code = BTN_TOUCH; te.value = 1;
                                 write(m[i].ufd, &te, sizeof te);
                                 touch_active = 1;
-                                touch_has_ox = 0;
-                                touch_has_oy = 0;
                             }
                         } else {
                             struct input_event te; memset(&te, 0, sizeof te);
                             te.type = EV_KEY; te.code = BTN_TOUCH; te.value = 0;
                             write(m[i].ufd, &te, sizeof te);
                             touch_active = 0;
-                            touch_has_ox = 0;
-                            touch_has_oy = 0;
-                        }
-                    } else if (e.type == EV_ABS && e.code == ABS_MT_POSITION_X && touch_active) {
-                        if (!touch_has_ox) {
-                            touch_ox = e.value;
-                            touch_has_ox = 1;
-                        } else {
-                            int v = touch_ox + (e.value - touch_ox) * SCROLL_MULT;
-                            if (v < 0) v = 0;
-                            if (v >= PTR_W) v = PTR_W - 1;
-                            e.value = v;
-                        }
-                    } else if (e.type == EV_ABS && e.code == ABS_MT_POSITION_Y && touch_active) {
-                        if (!touch_has_oy) {
-                            touch_oy = e.value;
-                            touch_has_oy = 1;
-                        } else {
-                            int v = touch_oy + (e.value - touch_oy) * SCROLL_MULT;
-                            if (v < 0) v = 0;
-                            if (v >= PTR_H) v = PTR_H - 1;
-                            e.value = v;
                         }
                     }
                 }

@@ -103,11 +103,12 @@ on early-init
 # Single-window vs multi-window mode: unset defaults to false (handled by gb-surfaceflinger.sh and
 # hwcomposer), so `waydroid prop set persist.waydroid.multi_windows true` persists across reboots.
 
-# Touchpad two-finger scroll: hwcomposer only emits wheel events when scroll_sensitivity is set (it is
-# empty/off by default), so without this the host's two-finger scroll never reaches Android. Set a
-# sane default here so it survives a fresh /data. reverse_scrolling=false = content follows fingers.
+# Touchpad two-finger scroll: hwcomposer turns it into a one-finger swipe on the touchscreen device, moving
+# scroll_sensitivity x display scale pixels per scroll step (read as a whole number). 10 is the speed the input
+# bridge used to make out of 1 by multiplying every touch position, which also made real fingers on a touchscreen
+# move 10 times too far. Set at every boot (not stored in /data). reverse_scrolling=false = content follows fingers.
 on early-init
-    setprop persist.waydroid.scroll_sensitivity 1.0
+    setprop persist.waydroid.scroll_sensitivity 10
     setprop persist.waydroid.reverse_scrolling false
 
 # Force GPU (CLIENT) composition instead of hwcomposer overlays in single-window mode.
