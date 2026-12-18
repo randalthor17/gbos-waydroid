@@ -608,7 +608,7 @@ export class DeskWidgets {
         case T.TOUCH_BEGIN:
             if (g)
                 return Clutter.EVENT_STOP;
-            this._startGesture(w, ev, ev.get_event_sequence(), 1.5);    // a finger needs a bigger corner
+            this._startGesture(w, ev, ev.get_event_sequence()?.get_slot() ?? -1, 1.5);  // a finger needs a bigger corner
             return Clutter.EVENT_STOP;
         case T.MOTION:
         case T.TOUCH_UPDATE:
@@ -670,24 +670,26 @@ export class DeskWidgets {
         });
     }
 
+    /* A finger is known by its touch slot: each get_event_sequence() call gives a new JS wrapper, so comparing those
+     * never matched and a finger's moves and lift were ignored (GNOME's own keyboard compares slots too). */
     _sameSource(g, ev) {
-        if (g.sequence === null)
+        if (g.slot === null)
             return ev.type() === Clutter.EventType.MOTION || ev.type() === Clutter.EventType.BUTTON_RELEASE;
-        return ev.get_event_sequence() === g.sequence;
+        return ev.get_event_sequence()?.get_slot() === g.slot;
     }
 
-    _startGesture(w, ev, sequence, gripScale = 1) {
+    _startGesture(w, ev, slot, gripScale = 1) {
         const [x, y] = ev.get_coords();
         const [, lx, ly] = w.actor.transform_stage_point(x, y);
         const grip = GRIP_PX * gripScale * this._scale();
         const resizing = this._resizable(w.id) && lx >= w.actor.width - grip && ly >= w.actor.height - grip;
-        this._gesture = {w, sequence, x0: x, y0: y, ax: w.actor.x, ay: w.actor.y, dragging: false, resizing,
+        this._gesture = {w, slot, x0: x, y0: y, ax: w.actor.x, ay: w.actor.y, dragging: false, resizing,
             grab: global.stage.grab(w.actor), longId: 0, frame: null};
         if (resizing) {
             const z = this._sizes.get(w.id);
             Object.assign(this._gesture, {cw: z.cw, ch: z.ch, z,
                 cellW: w.actor.width / z.cw, cellH: w.actor.height / z.ch});
-        } else if (sequence !== null) {
+        } else if (slot !== null) {
             this._gesture.longId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, LONG_PRESS_MS, () => {
                 const g = this._gesture;
                 if (g?.w === w && !g.dragging) {
