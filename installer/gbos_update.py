@@ -46,7 +46,7 @@ NEED_PHONE = 5                                                  # `update phone`
 EXT_UUID = "gbos-phonehub@thewraith420"
 APP_ID = "io.github.thewraith420.GbosInstaller"                 # the installer's app id and launcher name
 SYSTEM_UNITS = {"lan": "gb-lan.service", "wifi": "gb-wifi-host.service", "bt": "gb-bt-bridge.service",
-                "firewall": "gb-firewall.service"}
+                "share": "gb-share.service", "firewall": "gb-firewall.service"}
 
 
 def say(msg=""):

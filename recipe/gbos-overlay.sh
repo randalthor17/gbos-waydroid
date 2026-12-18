@@ -24,7 +24,7 @@ STUB_DST="$OV/system_ext/app/ServiceabilityStub"
 if [ "$(id -u)" != 0 ]; then echo "run with sudo"; exit 1; fi
 
 if [ "${1:-}" = "--remove" ]; then
-    rm -rf "$WV_DIR" "$STUB_DST" "$OV/system_ext/app/GbHubWidget"
+    rm -rf "$WV_DIR" "$STUB_DST" "$OV/system_ext/app/GbHubWidget" "$OV/system_ext/app/GbShared"
     rm -f "$OV/vendor/etc/vintf/manifest.xml" "$OV/vendor/etc/media_codecs_c2.xml"; rmdir "$OV/vendor/etc/vintf" 2>/dev/null || true
     rm -f "$OV/system/lib64/libselinux.so" /var/lib/waydroid/overlay_rw/system/system/lib64/libselinux.so   # host-side rm: no whiteout
     rm -f "$OV/product/overlay/GbLanWifiOverlay.apk"; rmdir "$OV/product/overlay" 2>/dev/null || true
@@ -74,6 +74,11 @@ if [ -f "$W/gbhub_widget/build/gbhub_widget.apk" ]; then
     echo "baked the Phone Hub widget (add it from the desktop's widget picker: 'Phone Hub')"
 else
     echo "Phone Hub widget not built (prepare without --phone-hub): skipped"
+fi
+# "GBOS Shared" in the Files app's sidebar: the PC folder that host/system/gb-share.py mounts for it. Without that helper it shows
+# nothing. A system app, so every user has it. Older work folders have not built it: then skipped.
+if [ -f "$W/gbshared_app/build/gbshared.apk" ]; then
+    install -D -m 644 "$W/gbshared_app/build/gbshared.apk" "$OV/system_ext/app/GbShared/GbShared.apk"
 fi
 install -D -m 755 "$W/gb-firstboot.sh" "$OV/system/bin/gb-firstboot.sh"
 install -D -m 755 "$W/gb-audiofix.sh" "$OV/system/bin/gb-audiofix.sh"   # master-mute watcher (sound)

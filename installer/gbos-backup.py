@@ -67,8 +67,9 @@ def tier_paths(tier, user):
                                     "/host-permissions", "/gbos-gpu.json")]
         p += ["/etc/udev/rules.d/65-waydroid-input-ignore.rules", "/etc/udev/rules.d/99-waydroid-input-ignore.rules", "/etc/modules-load.d/waydroid-iptables.conf",
               "/etc/gb-lan.conf", "/usr/local/sbin/gb-lan.py", "/usr/local/sbin/gb-bt-bridge.py",
-              "/usr/local/sbin/wifi-hwsim.sh"]
-        p += ["/etc/systemd/system/" + u for u in ("gb-lan.service", "gb-wifi-host.service", "gb-bt-bridge.service")]
+              "/usr/local/sbin/wifi-hwsim.sh", "/usr/local/sbin/gb-share.py"]
+        p += ["/etc/systemd/system/" + u for u in ("gb-lan.service", "gb-wifi-host.service", "gb-bt-bridge.service",
+                                                    "gb-share.service")]
         if home:
             p += [home + "/.config/gbos"]
             p += [home + "/.config/systemd/user/" + u + ".service" for u in (

@@ -224,6 +224,7 @@ BAKED_V02 = {
     "system/bin/gb-hwcomposer.sh": "multi-window mode", "vendor/lib64/libgb-hwc-waydroid.so": "multi-window mode",
     "system/bin/gb-helpers.sh": "multi-window mode and Continue On", "system/etc/gb-helpers.jar": "multi-window mode and Continue On",
     "system/lib64/berberis/arm64/libnative_bridge_vdso.so": "the ARM app fix",
+    "system_ext/app/GbShared/GbShared.apk": "the shared folder",
 }
 
 
@@ -285,7 +286,7 @@ def check_overlay(a):
         ok("overlay", "nothing in the writable layer shadows a baked file")
 
 
-SYSTEM_UNITS = ["gb-lan", "gb-wifi-host", "gb-bt-bridge", "gb-firewall"]
+SYSTEM_UNITS = ["gb-lan", "gb-wifi-host", "gb-bt-bridge", "gb-share", "gb-firewall"]
 USER_UNITS = ["gb-hub-link", "gb-appcast", "gb-audio", "gb-discover", "gb-link-daemon", "gb-autostop", "gb-android-apps", "gb-phone-bridge",
               "gb-phone-files", "gb-network-trust", "gbos-venus"]
 

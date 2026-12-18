@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.gbos.shared">
+    <application android:label="@string/app_name" android:icon="@drawable/ic_shared" android:allowBackup="false">
+        <!-- the Files app (and every app's file picker) lists this provider's root in its sidebar -->
+        <provider android:name=".SharedProvider"
+            android:authorities="com.gbos.shared.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>

@@ -7,6 +7,7 @@ leaves out the parts marked *GBOS only*.
 | `system/gb-lan.py` | root service `gb-lan` | Puts the container on your LAN (an ipvlan NIC, `eth1`) so a phone on the same network can see it. Phone Hub needs this. |
 | `system/wifi-hwsim.sh` | root service `gb-wifi-host` | Creates a virtual Wi-Fi radio (`mac80211_hwsim`) and moves it into the container so Android believes it has Wi-Fi. Phone Hub needs this. |
 | `system/gb-bt-bridge.py` | root service `gb-bt-bridge` | Optional. Shares the host's Bluetooth adapter with the container. |
+| `system/gb-share.py` | root service `gb-share` | Optional, *GBOS only.* `GBOS Shared` in your home folder appears as **GBOS Shared** in the sidebar of GBOS's Files app and in every app's file picker: the same files, usable from both sides. Only the GBOS Shared app (`android/gbshared_app`) can reach the folder inside GBOS. |
 | `system/gb-firewall.sh` | root service `gb-firewall` | Recommended. Keeps the phone-link ports closed except on networks you trusted (`/etc/gbos/trusted-networks`). |
 | `phonehub/gb-hub-link.sh` | user service `gb-hub-link` | *GBOS only.* The Cross-Device link keeper: notices when the link to the phone is down and repairs it. |
 | `phonehub/appcast_up.sh` + `injector/` | user service `gb-appcast` | *GBOS only.* The App Cast supervisor: waits for the container, frida-server and the link, then attaches the cast session and keeps it attached. |

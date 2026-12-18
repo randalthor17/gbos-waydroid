@@ -4,7 +4,7 @@
 #   host/install-host.sh phonehub [--no-start] [--work DIR] [--touch-jar FILE] [--prefix DIR]   as your normal user
 #   host/install-host.sh integration [--no-start] [--work DIR] [--touch-jar FILE] [--prefix DIR]  as your normal user
 #   host/install-host.sh gnome-extension [--no-start]                                        as your normal user
-#   sudo host/install-host.sh system [lan] [wifi] [bt]                                        as root
+#   sudo host/install-host.sh system [lan] [wifi] [bt] [share] [firewall]                    as root
 #   host/install-host.sh <phonehub|gnome-extension|system ...> --remove
 #
 # Add --stage DIR to only render the files into DIR (no systemctl, no pip, no downloads); it is how the
@@ -23,6 +23,7 @@
 #             lan   ipvlan NIC so phones on your LAN can see the container       (Phone Hub needs this)
 #             wifi  virtual Wi-Fi radio (mac80211_hwsim) for the container        (Phone Hub needs this)
 #             bt    share the host's Bluetooth adapter with the container         (optional)
+#             share  ~/GBOS Shared, one folder the PC and GBOS both see           (optional)
 #             firewall  phone-link ports open only on trusted networks           (recommended; see gb-firewall.sh)
 #           With no component named, lan and wifi are installed.
 set -euo pipefail
@@ -39,8 +40,8 @@ while [ $# -gt 0 ]; do
         --prefix) PREFIX="$2"; shift ;;
         --touch-jar) TOUCH_JAR="$2"; shift ;;
         --work) WORK="$2"; shift ;;
-        lan|wifi|bt|firewall) COMPONENTS+=("$1") ;;
-        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+        lan|wifi|bt|share|firewall) COMPONENTS+=("$1") ;;
+        -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
@@ -51,8 +52,35 @@ die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 ctl()  { [ -n "$STAGE" ] && { say "  (stage) systemctl $*"; return 0; }; systemctl "$@"; }
 
 # ---------------------------------------------------------------- system (root)
-declare -A SYS_FILES=( [lan]="gb-lan.py" [wifi]="wifi-hwsim.sh" [bt]="gb-bt-bridge.py" [firewall]="gb-firewall.sh" )
-declare -A SYS_UNIT=(  [lan]="gb-lan.service" [wifi]="gb-wifi-host.service" [bt]="gb-bt-bridge.service" [firewall]="gb-firewall.service" )
+declare -A SYS_FILES=( [lan]="gb-lan.py" [wifi]="wifi-hwsim.sh" [bt]="gb-bt-bridge.py" [share]="gb-share.py" [firewall]="gb-firewall.sh" )
+declare -A SYS_UNIT=(  [lan]="gb-lan.service" [wifi]="gb-wifi-host.service" [bt]="gb-bt-bridge.service" [share]="gb-share.service" [firewall]="gb-firewall.service" )
+
+# "GBOS Shared" in the desktop user's Files sidebar (share_bookmark add|remove USER); the folder itself is kept on remove
+share_bookmark() {
+    [ -z "$STAGE" ] && [ -n "$2" ] && [ "$2" != root ] || return 0
+    local home; home=$(getent passwd "$2" | cut -d: -f6)
+    [ -n "$home" ] && [ -d "$home" ] || return 0
+    sudo -u "$2" python3 - "$1" "$home" <<'PY'
+import os, sys, urllib.parse
+op, home = sys.argv[1], sys.argv[2]
+folder = os.path.join(home, "GBOS Shared")
+bm = os.path.join(home, ".config", "gtk-3.0", "bookmarks")
+uri = "file://" + urllib.parse.quote(folder)
+try:
+    lines = open(bm).read().splitlines()
+except OSError:
+    lines = []
+keep = [ln for ln in lines if ln.split(" ", 1)[0] != uri]
+if op == "add":
+    os.makedirs(folder, exist_ok=True)
+    keep.append(uri + " GBOS Shared")
+if keep != lines:
+    os.makedirs(os.path.dirname(bm), exist_ok=True)
+    with open(bm + ".gbtmp", "w") as f:
+        f.write("\n".join(keep) + ("\n" if keep else ""))
+    os.replace(bm + ".gbtmp", bm)
+PY
+}
 
 do_system() {
     [ "${#COMPONENTS[@]}" -gt 0 ] || COMPONENTS=(lan wifi)
@@ -65,6 +93,7 @@ do_system() {
         if [ "$REMOVE" = 1 ]; then
             ctl disable --now "$u" 2>/dev/null || true
             [ "$c" = lan ] && [ -z "$STAGE" ] && "$sbin/gb-lan.py" --down 2>/dev/null || true
+            [ "$c" = share ] && share_bookmark remove "${SUDO_USER:-}"
             rm -f "$unitdir/$u" "$sbin/$f"
             say "removed $c"
             continue
@@ -73,6 +102,7 @@ do_system() {
         install -D -m 755 "$HERE/system/$f" "$sbin/$f"
         install -D -m 644 "$HERE/system/units/$u" "$unitdir/$u"
         say "installed $c: $sbin/$f, $unitdir/$u"
+        [ "$c" = share ] && share_bookmark add "${SUDO_USER:-}"
         if [ "$c" = firewall ] && [ -z "$STAGE" ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
             "$sbin/gb-firewall.sh" own "$SUDO_USER"     # so gb-network-trust can ask and record, no sudo needed
         fi
@@ -80,9 +110,9 @@ do_system() {
     ctl daemon-reload
     if [ "$REMOVE" = 0 ]; then
         for c in "${COMPONENTS[@]}"; do ctl enable --now "${SYS_UNIT[$c]}"; done
-        # the firewall watcher is safe to restart (it just re-applies), so a re-install replaces a running old copy;
-        # lan/wifi are not restarted under a running container
-        for c in "${COMPONENTS[@]}"; do if [ "$c" = firewall ]; then ctl restart "${SYS_UNIT[$c]}"; fi; done
+        # the firewall watcher and the shared folder are safe to restart (they just re-apply), so a re-install replaces a
+        # running old copy; lan/wifi are not restarted under a running container
+        for c in "${COMPONENTS[@]}"; do case "$c" in firewall|share) ctl restart "${SYS_UNIT[$c]}" ;; esac; done
         # nor bt while GBOS has the adapter (a restart would pull it away); then the new copy starts at the next boot
         for c in "${COMPONENTS[@]}"; do
             [ "$c" = bt ] && [ -z "$STAGE" ] || continue
@@ -273,5 +303,5 @@ case "$MODE" in
     phonehub)        do_phonehub ;;
     integration)     INTEGRATION=1; do_phonehub ;;
     gnome-extension) do_gnome_extension ;;
-    *) sed -n '2,27p' "$0"; exit 2 ;;
+    *) sed -n '2,28p' "$0"; exit 2 ;;
 esac

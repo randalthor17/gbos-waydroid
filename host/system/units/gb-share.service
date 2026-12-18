@@ -1,0 +1,14 @@
+[Unit]
+Description=Show the PC folder "GBOS Shared" in GBOS's Files app (gb-share)
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/gb-share.py
+Restart=always
+RestartSec=5
+# take the folder out of the container when the service stops
+ExecStopPost=/usr/local/sbin/gb-share.py --down
+
+[Install]
+WantedBy=multi-user.target
