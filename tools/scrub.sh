@@ -41,7 +41,7 @@ PATTERNS=(
 for p in "${PATTERNS[@]}"; do
   mode=-E; pat=$p
   case "$p" in P:*) mode=-P; pat=${p#P:} ;; esac       # "P:" prefix = PCRE (needed for the lookahead)
-  hits=$(grep -rIl $mode --exclude-dir=.git --exclude=scrub.sh -e "$pat" . 2>/dev/null)
+  hits=$(grep -rIl $mode --exclude-dir=.git --exclude=.git --exclude=scrub.sh -e "$pat" . 2>/dev/null)
   [ -n "$hits" ] && while IFS= read -r h; do note "pattern /$p/ in $h"; done <<<"$hits"
 done
 
