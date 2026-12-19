@@ -21,6 +21,7 @@
 #include <android/log.h>
 #include <sys/system_properties.h>
 #include <time.h>
+#include <stdlib.h>
 
 #define LOGI(...) do { __android_log_print(ANDROID_LOG_INFO, "input-bridge", __VA_ARGS__); \
                        fprintf(stderr, "input-bridge: " __VA_ARGS__); fprintf(stderr, "\n"); } while (0)
@@ -37,6 +38,18 @@
 // 2026-12-07 on a 1920x1080 convertible at scale 1.25 with a side dock: the display was 1836x1040 while the
 // bridge used 1920x1080, so every touch landed short of the finger, more so toward the right and bottom.
 static int g_ptr_w = 1920, g_ptr_h = 1080;
+// Pointer model. 1 (opt-in, `setprop persist.gbos.pointer rel`): a standard RELATIVE mouse, what Android gets from any real USB/Bluetooth mouse, so Android's own cursor mapper does
+// motion, buttons, hover, right-click and the scroll wheel. hwcomposer reports absolute positions, so the bridge turns them into deltas; with
+// pointer acceleration off (gb-firstboot.sh) Android's cursor then follows the host cursor 1:1, and it is re-aligned by a corner warp whenever the
+// pointer enters the window or jumps. EXPERIMENTAL: measured to drift on the first device it was tried on (Android scales deltas in ways the bridge
+// cannot see). 0 (default): the original model, an absolute pen-like device that a touch mapper in POINTER mode drives; Android does not process the
+// wheel on such a device, so the wheel is turned into a gliding one-finger swipe on the touchscreen device (see wheel_*). Select with
+// setprop persist.gbos.pointer abs|rel  and restart input-bridge.
+static int g_rel = 0;
+static int g_px = -1, g_py = -1;                    // last absolute position seen (relative model)
+static int g_ptr_x = 0, g_ptr_y = 0;                 // last absolute pointer position (absolute model)
+static int g_rel_pending = 0;                       // an ABS_X/ABS_Y arrived since the last flush
+static long long g_last_move_ms = 0;
 #define PTR_W g_ptr_w
 #define PTR_H g_ptr_h
 
@@ -128,6 +141,12 @@ static int make_dev(const char *name, int type) {
     if (type != 3) ev(fd, UI_SET_EVBIT, EV_KEY);
     if (type == 0) {
         for (int k = 1; k < 256; k++) ev(fd, UI_SET_KEYBIT, k);
+    } else if (type == 1 && g_rel) {       // standard relative mouse (see g_rel)
+        ev(fd, UI_SET_EVBIT, EV_REL);
+        ev(fd, UI_SET_RELBIT, REL_X); ev(fd, UI_SET_RELBIT, REL_Y);
+        ev(fd, UI_SET_RELBIT, REL_WHEEL); ev(fd, UI_SET_RELBIT, REL_HWHEEL);
+        ev(fd, UI_SET_KEYBIT, BTN_LEFT); ev(fd, UI_SET_KEYBIT, BTN_RIGHT); ev(fd, UI_SET_KEYBIT, BTN_MIDDLE);
+        ev(fd, UI_SET_KEYBIT, BTN_SIDE); ev(fd, UI_SET_KEYBIT, BTN_EXTRA);
     } else if (type == 1) {                // absolute pointer, modelled as an indirect stylus/tablet so
         // Android draws a cursor at the EXACT absolute position (a relative mouse drifts out of
         // calibration under pointer acceleration; a plain ABS+POINTER device is treated as a relative
@@ -164,7 +183,7 @@ static int make_dev(const char *name, int type) {
     // With an identical product all three devices collide into one merged InputDevice (keyboard absorbs
     // the mouse -> no cursor). A distinct product per device keeps them separate.
     u.id.bustype = BUS_VIRTUAL; u.id.vendor = 0x1209; u.id.product = 0xab00 + type; u.id.version = 1;
-    if (type == 1) {                       // absolute pointer range = Android display size
+    if (type == 1 && !g_rel) {             // absolute pointer range = Android display size
         u.absmin[ABS_X] = 0; u.absmax[ABS_X] = PTR_W - 1;
         u.absmin[ABS_Y] = 0; u.absmax[ABS_Y] = PTR_H - 1;
     }
@@ -206,6 +225,90 @@ static long long now_ms(void) {
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+static void wr(int fd, int type, int code, int val) {
+    struct input_event e; memset(&e, 0, sizeof e); e.type = type; e.code = code; e.value = val; write(fd, &e, sizeof e);
+}
+// Relative model: turn the absolute position hwcomposer reported into a delta. When there is no baseline (first event, pointer re-entered the
+// window after a pause, or a jump) the Android cursor is first driven into the top-left corner, which clamps it, and then moved to the target,
+// so both cursors agree again. Moves are split into chunks so Android's velocity control, if it still scales large steps, cannot overshoot.
+static void rel_move(int fd, int dx, int dy) {
+    while (dx || dy) {
+        int sx = dx > 60 ? 60 : dx < -60 ? -60 : dx, sy = dy > 60 ? 60 : dy < -60 ? -60 : dy;
+        if (sx) wr(fd, EV_REL, REL_X, sx);
+        if (sy) wr(fd, EV_REL, REL_Y, sy);
+        wr(fd, EV_SYN, SYN_REPORT, 0);
+        dx -= sx; dy -= sy;
+        if (dx || dy) usleep(1500);
+    }
+}
+static void rel_flush(int fd, long long now) {
+    if (!g_rel_pending) return;
+    g_rel_pending = 0;
+    static int lx = -1, ly = -1;
+    int x = g_px, y = g_py;
+    int jump = lx < 0 || now - g_last_move_ms > 1500 || abs(x - lx) > 300 || abs(y - ly) > 300;
+    if (jump) { rel_move(fd, -(PTR_W + 200), -(PTR_H + 200)); rel_move(fd, x, y); }
+    else if (x != lx || y != ly) rel_move(fd, x - lx, y - ly);
+    lx = x; ly = y; g_last_move_ms = now;
+}
+
+// ---- wheel -> gliding swipe (absolute model) --------------------------------------------------------------------------------------------------
+// One virtual finger goes down at the pointer when a wheel notch arrives, glides toward a target that every further notch moves by WHEEL_PX, and
+// lifts once it has been still for WHEEL_HOLD_MS. A pointer that is silent for more than 40 ms counts as stopped in Android's VelocityTracker, so
+// the pause before the lift ends the scroll without a fling. Like touchpad scrolling (which hwcomposer sends the same way), nothing here blocks.
+#define WHEEL_PX 90            // display pixels per notch
+#define WHEEL_HOLD_MS 55
+static int vs_on = 0, vs_tfd = -1, vs_id = 40000;
+static double vs_x = 0, vs_cur = 0, vs_target = 0, vs_lo = 0, vs_hi = 0;
+static long long vs_still_since = 0;
+
+static void vs_touch(int tfd, int down, int x, int y) {
+    if (down) {
+        wr(tfd, EV_ABS, ABS_MT_SLOT, 0);
+        wr(tfd, EV_ABS, ABS_MT_TRACKING_ID, vs_id); vs_id = vs_id >= 60000 ? 40000 : vs_id + 1;
+        wr(tfd, EV_ABS, ABS_MT_POSITION_X, x); wr(tfd, EV_ABS, ABS_MT_POSITION_Y, y);
+        wr(tfd, EV_ABS, ABS_MT_PRESSURE, 50); wr(tfd, EV_ABS, ABS_X, x); wr(tfd, EV_ABS, ABS_Y, y);
+        wr(tfd, EV_KEY, BTN_TOUCH, 1);
+    } else if (down == 0) {
+        wr(tfd, EV_ABS, ABS_MT_POSITION_X, x); wr(tfd, EV_ABS, ABS_MT_POSITION_Y, y);
+        wr(tfd, EV_ABS, ABS_X, x); wr(tfd, EV_ABS, ABS_Y, y);
+    }
+    wr(tfd, EV_SYN, SYN_REPORT, 0);
+}
+static void vs_end(void) {
+    if (!vs_on) return;
+    wr(vs_tfd, EV_ABS, ABS_MT_SLOT, 0); wr(vs_tfd, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    wr(vs_tfd, EV_KEY, BTN_TOUCH, 0); wr(vs_tfd, EV_SYN, SYN_REPORT, 0);
+    vs_on = 0;
+}
+// One animation tick (called about every 8 ms while a swipe is active).
+static void vs_step(long long now) {
+    if (!vs_on) return;
+    double d = vs_target - vs_cur;
+    if (d > 0.5 || d < -0.5) {
+        double st = d * 0.4; if (st > -2 && st < 2) st = d > 0 ? 2 : -2; if ((d > 0 && st > d) || (d < 0 && st < d)) st = d;
+        vs_cur += st; vs_still_since = 0;
+        vs_touch(vs_tfd, 0, (int)vs_x, (int)vs_cur);
+    } else {
+        if (!vs_still_since) vs_still_since = now;
+        if (now - vs_still_since >= WHEEL_HOLD_MS) vs_end();
+    }
+}
+// A wheel notch (positive = wheel up = content moves down = finger moves down). The pen must leave range before a touch starts, as in the real touch path.
+static void vs_wheel(int tfd, int px_dy, int pen_ufd, int *pen_haveprev, long long now) {
+    if (!vs_on) {
+        if (*pen_haveprev) { wr(pen_ufd, EV_KEY, BTN_TOOL_PEN, 0); wr(pen_ufd, EV_SYN, SYN_REPORT, 0); *pen_haveprev = 0; usleep(5000); }
+        vs_tfd = tfd; vs_x = g_ptr_x; vs_cur = vs_target = g_ptr_y;
+        vs_lo = 8; vs_hi = PTR_H - 9;
+        vs_touch(tfd, 1, (int)vs_x, (int)vs_cur);
+        vs_on = 1;
+    }
+    vs_target += px_dy;
+    if (vs_target < vs_lo) vs_target = vs_lo;
+    if (vs_target > vs_hi) vs_target = vs_hi;
+    vs_still_since = 0; (void)now;
+}
+
 // Lift every touchscreen contact (all MT slots) and commit, so Android ends whatever gesture it holds.
 static void release_touch(int ufd) {
     if (ufd < 0) return;
@@ -245,6 +348,8 @@ static void destroy_dev(int fd, int type) {
 }
 
 int main(void) {
+    { char pv[PROP_VALUE_MAX] = ""; __system_property_get("persist.gbos.pointer", pv); if (!strcmp(pv, "rel")) g_rel = 1; }
+    LOGI("pointer model: %s", g_rel ? "relative mouse" : "absolute pen (original)");
     const char *size_from = want_display_size(&g_ptr_w, &g_ptr_h);
     LOGI("pointer/touch range %dx%d (%s)", PTR_W, PTR_H, size_from);
     long long size_checked_ms = now_ms();
@@ -323,7 +428,8 @@ int main(void) {
         }
         if (np == 0) { sleep(1); continue; }
         // 1s timeout (not -1) so the inode recheck above keeps running even when no input arrives.
-        if (poll(pfd, np, 1000) < 0) { if (errno == EINTR) continue; break; }
+        if (vs_on) vs_step(now_ms());
+        if (poll(pfd, np, vs_on ? 8 : 1000) < 0) { if (errno == EINTR) continue; break; }
         // Belt and suspenders against a POLLHUP/POLLERR busy-spin: if poll woke us but nothing is
         // actually readable (e.g. a writer-less FIFO signalling POLLHUP), don't loop straight back into
         // poll() and peg a core. O_RDWR should keep this from happening; a timeout wake is also normal.
@@ -335,7 +441,16 @@ int main(void) {
             int i = idx[p];
             struct input_event e; ssize_t r;
             while ((r = read(m[i].sfd, &e, sizeof e)) == (ssize_t)sizeof e) {
-                if (m[i].type == 1) {
+                if (m[i].type == 1 && g_rel) {
+                    // Relative mouse model: see g_rel.
+                    if (e.type == EV_ABS && e.code == ABS_X) { g_px = e.value; g_rel_pending = 1; continue; }
+                    if (e.type == EV_ABS && e.code == ABS_Y) { g_py = e.value; g_rel_pending = 1; continue; }
+                    if (e.type == EV_REL && (e.code == REL_X || e.code == REL_Y)) continue;   // hwcomposer's own, down-scaled, deltas: unused
+                    if (e.type == EV_KEY && e.code != BTN_LEFT && e.code != BTN_RIGHT && e.code != BTN_MIDDLE &&
+                        e.code != BTN_SIDE && e.code != BTN_EXTRA) continue;
+                    if (e.type == EV_KEY || e.type == EV_REL || e.type == EV_SYN) rel_flush(m[i].ufd, now_ms());   // position first, then the click/wheel
+                    // buttons, REL_WHEEL/REL_HWHEEL and SYN_REPORT fall through to the write below
+                } else if (m[i].type == 1) {
                     // Absolute stylus pointer: forward hwcomposer's accurate ABS position straight through
                     // (cursor sits exactly there); drop its down-scaled REL deltas; translate the mouse
                     // buttons to pen contact / stylus + mouse buttons.
@@ -355,13 +470,24 @@ int main(void) {
                              now_ms() - touch_last_ms);
                         touch_active = 0;
                     }
-                    if (!m[i].haveprev && !touch_active) {
+                    if (!m[i].haveprev && !touch_active && !vs_on) {      // not during a wheel glide either: a pen in range makes Android drop the touch
                         struct input_event te; memset(&te, 0, sizeof te);
                         te.type = EV_KEY; te.code = BTN_TOOL_PEN; te.value = 1;
                         write(m[i].ufd, &te, sizeof te);
                         m[i].haveprev = 1;
                     }
                     if (e.type == EV_REL && (e.code == REL_X || e.code == REL_Y)) continue;  // drop rel
+                    if (e.type == EV_ABS && e.code == ABS_X) g_ptr_x = e.value;
+                    if (e.type == EV_ABS && e.code == ABS_Y) g_ptr_y = e.value;
+                    if (e.type == EV_REL && (e.code == REL_WHEEL || e.code == REL_HWHEEL)) {
+                        // Android does not process the wheel on this device (touch mapper, POINTER mode): glide a finger instead
+                        if (e.code == REL_WHEEL && !touch_active) {
+                            int tfd = -1;
+                            for (int j = 0; j < n; j++) if (m[j].type == 2 && m[j].ufd >= 0) tfd = m[j].ufd;
+                            if (tfd >= 0) vs_wheel(tfd, e.value * WHEEL_PX, m[i].ufd, &m[i].haveprev, now_ms());
+                        }
+                        continue;
+                    }
                     if (e.type == EV_KEY) {
                         if (e.code == BTN_LEFT) {
                             e.code = BTN_TOUCH;                 // left click = pen contact; fall through
@@ -389,6 +515,7 @@ int main(void) {
                     // ABS_X/ABS_Y, REL_WHEEL/HWHEEL, SYN fall through to the write below.
                 } else if (m[i].type == 2) {
                     touch_last_ms = now_ms();
+                    if (vs_on) vs_end();               // a real touch or touchpad scroll takes over from a wheel glide
                     // hwcomposer writes multitouch events (and two-finger touchpad scroll) to
                     // /dev/input/wl_touch_events without BTN_TOUCH.
                     // 1) Drop BTN_TOOL_PEN on waydroid_pointer before touch-down so Android's

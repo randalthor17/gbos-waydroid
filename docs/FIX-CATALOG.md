@@ -612,6 +612,23 @@ through a restart.
 
 ---
 
+### 46. The mouse wheel does nothing
+
+*Symptom:* scrolling with a mouse wheel does nothing in any app. Touchpad two-finger scrolling works.
+*Cause:* `waydroid_pointer` is an absolute, pen-like device (`ABS_X`/`ABS_Y`, no `REL_X`/`REL_Y`), which Android drives through a touch mapper in POINTER
+mode (`dumpsys input`: `Touch Input Mapper (mode - POINTER)`, `Sources: KEYBOARD | MOUSE | STYLUS`). Only a real relative mouse gets Android's cursor mapper, which is
+the one that turns `REL_WHEEL` into scroll events. The wheel events do arrive (hwcomposer writes `REL_WHEEL`), Android just ignores them on this device.
+Touchpad scrolling works because hwcomposer sends it as a one-finger swipe on the touchscreen stream.
+*Fix:* `input-bridge` swallows `REL_WHEEL` and turns it into the same kind of swipe: one virtual finger goes down at the pointer, glides toward a target that each notch
+moves by 90 px, and lifts 55 ms after it has been still (Android's VelocityTracker treats a pointer silent for more than 40 ms as stopped, so there is no fling).
+It runs from the main loop (8 ms tick), so nothing blocks.
+*The trap:* the bridge asserts `BTN_TOOL_PEN` again on the next pointer event whenever no touch is active, and a pen in range makes Android's palm rejection drop all
+touchscreen events. The glide has to count as a touch: the pen is not put back while it is active (`!vs_on`). A first version that missed this scrolled nothing at all.
+*Tried and dropped:* a second, relative uinput mouse so Android's own cursor mapper would scroll. The Android cursor drifted away from the host cursor (Android scales relative
+deltas and applies its own pointer speed), which is why the project uses the absolute model. It is still in the source as `persist.gbos.pointer=rel` (experimental, off by default).
+*Where:* `native/input-bridge.c` (needs the NDK build: `gbos-install.py prepare --ndk`; the prebuilt `input-bridge` from the release does not have it).
+*Status:* checked by hand on one machine with a mouse wheel; direction, speed and smoothness are `WHEEL_PX` / `WHEEL_HOLD_MS` in the source.
+
 ## Things that did not work (and why they are worth knowing)
 
 * **Android's app freezer** (`cached_apps_freezer`, which stops cached apps using CPU and pulling pages back out of swap): always off, `Freezer: Unable to read freezer info: Invalid argument`. The kernel's binder driver records a process by its kernel-wide id (`proc->pid = current->tgid`) while Android inside the container asks by its own namespace's id, so the lookup never matches. It needs a kernel change, so no setting fixes it.
