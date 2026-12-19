@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Fails (exit 1) if the tree contains anything that must never be published:
 # private identifiers, credentials, keys, captures, or third-party binaries.
 # Usage: tools/scrub.sh [DIR]      (default: the repo root). Run before every commit.

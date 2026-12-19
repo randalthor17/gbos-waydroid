@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Build + sign the vendor.google.desktop.serviceability stub APK. Output: build/serviceability-stub.apk
 set -e
 cd "$(dirname "$0")"

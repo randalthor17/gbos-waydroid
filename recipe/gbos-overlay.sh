@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Make the working upstream WebView part of the system, REPLACING the broken Google WebView 149, and bake in the
 # serviceability stub. Everything goes into the Waydroid overlay (the same place gbos-image.sh writes), so it survives a
 # /data wipe/reset and is applied on every boot. It does NOT touch /data (account and apps stay).
@@ -188,6 +188,9 @@ os.makedirs(os.path.dirname(dst), exist_ok=True)
 open(dst, "wb").write(b); os.chmod(dst, 0o644)
 print("patched libselinux.so")
 PYEOF
+# Hosts with no active LSM (NixOS default): getcon()/getpidcon() fail with EINVAL and keystore2 then fails every call, so
+# system_server dies. Make them succeed (recipe/patch-libselinux-getcon.py). Harmless where an LSM is active.
+python3 "$W/patch-libselinux-getcon.py" "$OV/system/lib64/libselinux.so" "$OV/system/lib64/libselinux.so" || exit 1
 # Fullscreen / display-resize crash: Waydroid's input-bridge presents the host pointer as an absolute PEN that is held "in
 # range" forever (BTN_TOOL_PEN is set once and never released), so Android keeps a permanent stylus hover. When the display
 # size changes (e.g. hiding the host's top panel so the window goes fullscreen) the touch mapper is reconfigured and

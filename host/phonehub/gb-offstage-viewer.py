@@ -1375,7 +1375,22 @@ class OffstageViewerApp(Adw.Application):
     def _start_video_server(self):
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        srv.bind(("0.0.0.0", 0))
+        # GB_VIEW_PORTS="8200-8299" confines the per-window video listeners to a range, so a default-deny firewall (NixOS) can
+        # open just that range. Unset: any free port, as before.
+        lo_hi = os.environ.get("GB_VIEW_PORTS", "").strip()
+        if lo_hi:
+            lo, _, hi = lo_hi.partition("-")
+            lo, hi = int(lo), int(hi or lo)
+            for port in range(lo, hi + 1):
+                try:
+                    srv.bind(("0.0.0.0", port))
+                    break
+                except OSError:
+                    continue
+            else:
+                raise OSError("no free port in GB_VIEW_PORTS=%s (too many phone windows open?)" % lo_hi)
+        else:
+            srv.bind(("0.0.0.0", 0))
         srv.listen(2)
         self.listen_port = srv.getsockname()[1]
         self.srv_sock = srv

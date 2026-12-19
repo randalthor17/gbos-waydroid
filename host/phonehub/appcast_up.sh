@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # appcast_up.sh — the host half of App Cast, as one command.
 #
 # WHY THIS EXISTS

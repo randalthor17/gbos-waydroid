@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # wifi-hwsim.sh: give the Waydroid container a VIRTUAL Wi-Fi radio (GBOS_WAYDROID_FIXES.md, section 3.18, experiment).
 #
 #   sudo ./wifi-hwsim.sh up       load mac80211_hwsim (one radio), move that radio into the running container's network

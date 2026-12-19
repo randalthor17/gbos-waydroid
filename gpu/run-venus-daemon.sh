@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Start the host Venus render server (virgl_test_server --venus) on the NVIDIA GPU.
 # Run by the user service gbos-venus.service. Settings come from $LIB/gpu.conf, which `gbos-gpu enable` writes
 # (root-owned): NODE = the NVIDIA render node, ICD = its Vulkan ICD file.

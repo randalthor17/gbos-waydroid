@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 @PHONEHUB@/gb-link-daemon.py
+ExecStart=@PYTHON@ @PHONEHUB@/gb-link-daemon.py
 Restart=always
 RestartSec=5
 

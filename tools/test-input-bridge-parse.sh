@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Host-side unit test of input-bridge's persist.gbos.display parser. The function is cut out of native/input-bridge.c
 # between its BEGIN/END markers, so what is tested is exactly what ships. Needs only gcc.
 set -euo pipefail

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Install (or remove) the host-side GBOS services.
 #
 #   host/install-host.sh phonehub [--no-start] [--work DIR] [--touch-jar FILE] [--prefix DIR]   as your normal user
@@ -223,9 +223,15 @@ do_phonehub() {
         printf '%s %s\n' "$(lock_field frida_server 2 | sed -E 's/.*frida-server-(.*)-android-x86_64\.xz/\1/')" "$(lock_field frida_server 4)" > "$PH/frida.sha256"
     fi
 
+    # The interpreter the services run under: GBOS_PYTHON, else /usr/bin/python3, else the python3 on PATH. NixOS has no
+    # /usr/bin; there the Nix package (flake.nix, nixosModules.default) is the supported route and renders its own units.
+    local PY="${GBOS_PYTHON:-}"
+    [ -n "$PY" ] || { [ -x /usr/bin/python3 ] && PY=/usr/bin/python3; } || true
+    [ -n "$PY" ] || PY="$(command -v python3 || true)"
+    [ -n "$PY" ] || die "no python3 found (set GBOS_PYTHON)"
     mkdir -p "$udir"
     for u in "${USER_UNITS[@]}"; do
-        sed "s#@PHONEHUB@#$PH#g" "$HERE/phonehub/units/$u.service" > "$udir/$u.service"
+        sed -e "s#@PHONEHUB@#$PH#g" -e "s#@PYTHON@#$PY#g" "$HERE/phonehub/units/$u.service" > "$udir/$u.service"
     done
     say "installed ${#USER_UNITS[@]} user units to $udir"
 

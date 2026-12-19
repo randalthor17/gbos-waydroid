@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 @PHONEHUB@/injector/discover_host.py
+ExecStart=@PYTHON@ @PHONEHUB@/injector/discover_host.py
 Restart=always
 RestartSec=5
 

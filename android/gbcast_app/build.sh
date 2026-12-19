@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Build gbcast.apk with the local toolchain (no Android SDK / Gradle needed), the same way
 # audioctl_app and btprobe_app are built.
 set -e

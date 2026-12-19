@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # gb-autostop: finish the shutdown when GBOS powers itself off. When Android shuts down from its own power menu the container (lxc-start) exits by itself,
 # but the Waydroid *session* and the host-side cleanup stay up until someone runs "Stop Waydroid" (= `waydroid session stop`). This watches for exactly that
 # situation and runs the same command. It only acts after it has SEEN the container running, and only if the container stays gone for ~3 s

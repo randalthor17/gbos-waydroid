@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # gb-firewall.sh: keep GBOS's phone-link ports closed on networks you haven't marked trusted.
 #
 # The phone link listens on the laptop's LAN address (re-arm 8091, notifications 8093, app list 8094, video

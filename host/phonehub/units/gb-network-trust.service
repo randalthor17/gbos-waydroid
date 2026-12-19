@@ -5,7 +5,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 @PHONEHUB@/gb-network-trust.py watch
+ExecStart=@PYTHON@ @PHONEHUB@/gb-network-trust.py watch
 Restart=always
 RestartSec=10
 

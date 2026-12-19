@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Let this PC's adb into the GBOS container on a FRESH Android /data.
 #
 #   sudo ./gb-adb-authorize.sh            (Waydroid running and booted; run from your normal user via sudo)

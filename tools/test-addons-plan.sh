@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Host-side test of the installer's add-on detection (gbos-install.py addons_plan): simulated CPUs, security modules and kernel configs.
 # Needs no root, no kernel and no network. Exit status 0 = all cases pass.
 set -u

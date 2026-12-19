@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # gb-reconnect.sh — 1-click / CLI command to recover Cross-Device Services (CDS) & AppCast.
 # Resolves the phone on the current network, flushes stale relays, restarts user services,
 # and brings up AppCast.

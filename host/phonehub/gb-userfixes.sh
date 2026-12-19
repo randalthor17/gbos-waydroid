@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # gb-userfixes: apply the GBOS settings that live in Android's /data (so a data reset loses them) and that Phone Hub
 # needs. Idempotent: safe to run again on a working system. Run it AFTER you have signed in to the real user (user 10)
 # in GBOS, once Play services has created its databases.

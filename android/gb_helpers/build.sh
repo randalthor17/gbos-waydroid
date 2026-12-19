@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Build gb-helpers.jar: the shared-process launcher plus the helpers it hosts, compiled from their own source folders
 # (waydroid_platform, continuity_bridge, ethcfg_app), so each helper still builds and runs standalone as before.
 set -e

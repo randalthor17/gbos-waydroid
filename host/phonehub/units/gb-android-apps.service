@@ -3,7 +3,7 @@ Description=GBOS: keep Android app launchers out of the app drawer in single-win
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 @PHONEHUB@/gb-android-apps.py
+ExecStart=@PYTHON@ @PHONEHUB@/gb-android-apps.py
 Restart=on-failure
 RestartSec=10
 

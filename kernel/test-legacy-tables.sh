@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Functional test of the legacy iptables tables, in a throw-away network namespace (touches no real host rules).
 # Exercises the rule shapes Android's netd uses: all four tables, IPv4 and IPv6, owner/mark/conntrack matches,
 # MARK/CONNMARK/REJECT targets, and the iptables-restore round trip. Run as root:  sudo kernel/test-legacy-tables.sh

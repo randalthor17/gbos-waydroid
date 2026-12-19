@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # restore-container-tweaks.sh: re-apply the container settings that `waydroid init` / `waydroid upgrade` (run by the Magisk installer) regenerated away.
 # These are exactly the config edits gbos-image.sh makes AFTER building the image; this script does ONLY them (no image build, no data wipe):
 #   1. lxc config: bind a dummy file over /proc/sys/kernel/unprivileged_bpf_disabled (netbpfload would otherwise reboot Android)

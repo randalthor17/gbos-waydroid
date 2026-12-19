@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Build donor-a16/: Waydroid-patched Android 16 binaries from the WayDroid-ATV system image,
 # plus the transitive closure of their libraries (minus bionic, which stays Googlebook's).
 # Runs as the normal user; gbos-image.sh then patches RUNPATH and installs them.
@@ -26,7 +26,7 @@ cp "$A/system_ext/etc/init/hwservicemanager.rc" "$D/"
 # /proc/sys and honours ro.bpf.kver_override (Googlebook's Android 17 one rejects non-LTS 7.x kernels).
 T=$(mktemp -d)
 unzip -q -o "$A/apex/com.android.tethering.apex" apex_payload.img -d "$T"
-/sbin/debugfs -R "dump /bin/netbpfload $D/bin/netbpfload-wd" "$T/apex_payload.img" >/dev/null 2>&1
+debugfs -R "dump /bin/netbpfload $D/bin/netbpfload-wd" "$T/apex_payload.img" >/dev/null 2>&1
 rm -rf "$T"
 [ -s "$D/bin/netbpfload-wd" ] || { echo "failed to extract netbpfload"; exit 1; }
 

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Make Settings > Storage AND Play installs work on this Googlebook/Waydroid image.
 #
 # Root causes found (clean-boot measurements):

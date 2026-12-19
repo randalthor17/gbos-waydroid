@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Static overlay that makes the LAN NIC (eth1) look like a Wi-Fi network to apps (GBOS_WAYDROID_FIXES.md, section 3.17).
 set -e
 cd "$(dirname "$0")"

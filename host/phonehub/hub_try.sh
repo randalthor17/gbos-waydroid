@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # One instrumented Phone Hub connection attempt (GBOS_WAYDROID_FIXES.md 3.19/3.20). Needs adb to the container, jdb, the lid override OPEN.
 # Forces the unidentified discovery gate (myr.b -> true) on every re-evaluation for DUR seconds, captures GMS dtdi/Nearby events and prints
 # per-hop counters for traffic from the fake Wi-Fi to the phone. Usage: hub_try.sh [PIXEL_IP] [DUR]

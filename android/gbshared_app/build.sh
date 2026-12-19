@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # "GBOS Shared" in the Files app's sidebar: a documents provider for the PC folder host/system/gb-share.py mounts.
 set -e
 cd "$(dirname "$0")"

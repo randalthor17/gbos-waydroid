@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 @PHONEHUB@/injector/audio_relay.py
+ExecStart=@PYTHON@ @PHONEHUB@/injector/audio_relay.py
 Restart=always
 RestartSec=3
 

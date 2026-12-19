@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # fix-vintf-dialog.sh: stop the boot-time "There's an internal problem with your device. Contact your manufacturer" dialog.
 #
 # Why it appears: Android checks the running kernel against the framework compatibility matrix. Every VINTF check passes except one:

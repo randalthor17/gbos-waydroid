@@ -183,6 +183,8 @@ GNOME Integration runs only the check, download (a much smaller one), prepare, h
 The sidebar also has **Update**, which brings an install up to date and redoes only what changed (the phone included),
 and **Uninstall**, in stages: back to the phone link only, everything removed, or the downloads and builds deleted too.
 
+**NixOS:** the phone link has a flake, a package and a module: [docs/NIXOS.md](docs/NIXOS.md).
+
 **[The installer step by step, with screenshots](docs/INSTALLER.md)** ·
 [the same thing as commands](docs/INSTALL.md) ·
 [trying it on a machine that already runs Waydroid](docs/FIRST-TRIAL.md)

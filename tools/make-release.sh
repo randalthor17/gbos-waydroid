@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Build the release artifacts: the prebuilt Android binaries, a checksum list, and a source archive.
 #
 #   tools/make-release.sh --out DIR [--ndk DIR] [--shim FILE] [--write-lock]

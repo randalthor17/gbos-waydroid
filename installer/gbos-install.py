@@ -203,6 +203,17 @@ CPU_NEED = [
 ]
 
 
+def vnni_compat_applies(flags):
+    """No AVX-VNNI, but AVX512_VNNI + AVX512VL (AMD Zen 4, Intel server parts): installer/vnni_compat.py rewrites the VEX-encoded
+    dot-product instructions in the image to their EVEX twins at build time, so nothing has to be emulated."""
+    return flags is not None and "avx_vnni" not in flags and {"avx512_vnni", "avx512vl"} <= flags
+
+
+def vnni_compat_modules_missing():
+    import importlib.util
+    return [m for m, pkg in (("capstone", "python3-capstone"), ("elftools", "python3-pyelftools")) if importlib.util.find_spec(m) is None]
+
+
 def cpu_flags():
     try:
         with open("/proc/cpuinfo") as f:
@@ -326,7 +337,7 @@ def addons_plan(opts):
     plan = []
     flags = cpu_flags()
     if flags is not None:
-        miss = [f for f in CPU_EMULATED if f not in flags]
+        miss = [f for f in CPU_EMULATED if f not in flags and not (f == "avx_vnni" and vnni_compat_applies(flags))]
         if miss and not module_loaded("gbos_vexemu"):
             prob = ""
             if opts is not None:
@@ -553,7 +564,27 @@ PKG = {
     "zypper": {"erofs": "erofs-utils", "unzip": "unzip", "patchelf": "patchelf", "e2fsprogs": "e2fsprogs", "make": "make", "gcc": "gcc",
                "jdk": "java-21-openjdk-devel", "adb": "android-tools", "venv": None, "curl": "curl", "xz": "xz"},
 }
-PKG_INSTALL = {"apt": "sudo apt install", "dnf": "sudo dnf install", "pacman": "sudo pacman -S --needed", "zypper": "sudo zypper install"}
+PKG["nix"] = {"erofs": "erofs-utils", "unzip": "unzip", "patchelf": "patchelf", "e2fsprogs": "e2fsprogs", "make": "gnumake", "gcc": "gcc",
+              "jdk": "jdk21_headless", "adb": "android-tools", "venv": None, "curl": "curl", "xz": "xz"}
+# On NixOS nothing is installed system-wide for this: the repository's flake provides every tool (`nix develop`), so the
+# "install command" is a nix invocation, and PKG_INSTALL["nix"] is the prefix `nix shell` takes (see install_command()).
+PKG_INSTALL = {"apt": "sudo apt install", "dnf": "sudo dnf install", "pacman": "sudo pacman -S --needed", "zypper": "sudo zypper install",
+               "nix": "nix shell"}
+# nixpkgs attribute for each PHONEHUB_LIBS probe (the Debian package column is the human text on apt systems).
+NIX_LIBS = {"gi:Gtk:4.0": "gtk4", "gi:Adw:1": "libadwaita", "gi:Gst:1.0": "gst_all_1.gstreamer",
+            "gst:gtk4paintablesink": "gst_all_1.gst-plugins-rs", "gst:h264parse": "gst_all_1.gst-plugins-bad",
+            "gst:avdec_h264": "gst_all_1.gst-libav", "gst:videoconvert": "gst_all_1.gst-plugins-base",
+            "cmd:openssl": "openssl", "cmd:notify-send": "libnotify", "cmd:zenity": "zenity",
+            "xdgdata:gvfs/mounts/dav.mount": "gvfs", "py:qrcode": "python3Packages.qrcode"}
+
+
+def install_command(pm, pkgs):
+    """The one line shown to the user for installing `pkgs` (Debian-style names, or nixpkgs attributes when pm == "nix")."""
+    if pm == "nix":
+        flake = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        return ("nix develop %s    # the flake's dev shell provides everything below; or: nix shell %s"
+                % (flake, " ".join("nixpkgs#" + p for p in pkgs)))
+    return "%s %s" % (PKG_INSTALL.get(pm, "sudo apt install"), " ".join(pkgs))
 
 # (command, logical package, needed for). "build" = needed to build/install GBOS at all; "phonehub" = only the Phone Hub part.
 HOST_TOOLS = [("fsck.erofs", "erofs", "build"), ("dump.erofs", "erofs", "build"), ("unzip", "unzip", "build"),
@@ -564,7 +595,7 @@ HOST_TOOLS = [("fsck.erofs", "erofs", "build"), ("dump.erofs", "erofs", "build")
 
 
 # What the Phone Hub's own windows and services need beyond commands on PATH: (name, Debian package, probe).
-# The probes run under /usr/bin/python3, the interpreter the services use.
+# The probes run under host_python() (/usr/bin/python3 where it exists), the interpreter the services use.
 PHONEHUB_LIBS = [
     ("GTK 4 for Python", "python3-gi gir1.2-gtk-4.0", "gi:Gtk:4.0"),
     ("libadwaita", "gir1.2-adw-1", "gi:Adw:1"),
@@ -576,7 +607,7 @@ PHONEHUB_LIBS = [
     ("openssl (phone files)", "openssl", "cmd:openssl"),
     ("notify-send (notices)", "libnotify-bin", "cmd:notify-send"),
     ("zenity (reply box)", "zenity", "cmd:zenity"),
-    ("WebDAV in Files", "gvfs-backends", "file:/usr/share/gvfs/mounts/dav.mount"),
+    ("WebDAV in Files", "gvfs-backends", "xdgdata:gvfs/mounts/dav.mount"),
     ("QR code (phone pairing)", "python3-qrcode", "py:qrcode"),
 ]
 _GI_PROBE = """
@@ -603,24 +634,46 @@ for p in sys.argv[1:]:
 """
 
 
+def host_python():
+    """The interpreter the Phone Hub services run under. Debian-family systems: /usr/bin/python3. Elsewhere (NixOS has no
+    /usr/bin) the python3 on PATH, so the dev shell's Python (with PyGObject and friends) is the one probed. GBOS_PYTHON overrides."""
+    return os.environ.get("GBOS_PYTHON") or ("/usr/bin/python3" if os.path.exists("/usr/bin/python3") else (shutil.which("python3") or sys.executable))
+
+
+def xdg_data_file(rel):
+    """Path of `rel` under the first XDG data dir that has it (NixOS puts gvfs under /run/current-system/sw/share, not /usr/share), or None."""
+    dirs = [d for d in os.environ.get("XDG_DATA_DIRS", "").split(":") if d] + ["/usr/local/share", "/usr/share",
+                                                                             "/run/current-system/sw/share"]
+    for d in dirs:
+        f = os.path.join(d, rel)
+        if os.path.exists(f):
+            return f
+    return None
+
+
 def phonehub_libs():
     """[(name, debian_package, present)] for PHONEHUB_LIBS; present is None if it could not be probed."""
     probes = [p for _n, _p, p in PHONEHUB_LIBS if p.startswith(("gi:", "gst:"))]
     found = {}
-    out = _out(["/usr/bin/python3", "-c", _GI_PROBE] + probes)
+    out = _out([host_python(), "-c", _GI_PROBE] + probes)
     for line in (out or "").splitlines():
         parts = line.split()
         if len(parts) == 2:
             found[parts[0]] = parts[1] == "1"
     res = []
+    nix = package_manager() == "nix"
     for name, pkg, probe in PHONEHUB_LIBS:
+        if nix:
+            pkg = NIX_LIBS.get(probe, pkg)
         kind, _, rest = probe.partition(":")
         if kind == "cmd":
             ok = find_tool(rest) is not None
         elif kind == "file":
             ok = os.path.exists(rest)
+        elif kind == "xdgdata":
+            ok = xdg_data_file(rest) is not None
         elif kind == "py":
-            r = _out(["/usr/bin/python3", "-c", "import %s; print('yes')" % rest])
+            r = _out([host_python(), "-c", "import %s; print('yes')" % rest])
             ok = (r or "").strip() == "yes"
         else:
             ok = found.get(probe)
@@ -632,6 +685,8 @@ def package_manager():
     for pm, exe in (("apt", "apt-get"), ("dnf", "dnf"), ("pacman", "pacman"), ("zypper", "zypper")):
         if find_tool(exe):
             return pm
+    if os.path.exists("/etc/NIXOS") or find_tool("nix"):
+        return "nix"
     return None
 
 
@@ -685,6 +740,19 @@ def cmd_check(a):
         rep.add("machine", "cpu features", "warn", "unknown (cannot read /proc/cpuinfo)")
     else:
         missing = [(f, why) for f, why in CPU_NEED if f not in flags]
+        via_patch = [m for m in missing if m[0] == "avx_vnni" and vnni_compat_applies(flags)]
+        missing = [m for m in missing if m not in via_patch]
+        if via_patch:
+            mods = vnni_compat_modules_missing()
+            if mods:
+                say("  avx_vnni           missing, but this CPU has AVX512_VNNI: the build can rewrite those instructions (installer/vnni_compat.py)")
+                say("                     FAIL: python module(s) %s missing (Debian/Ubuntu: sudo apt install python3-capstone python3-pyelftools; NixOS: nix develop)"
+                    % ", ".join(mods))
+                rep.add("machine", "avx_vnni (compat patch)", "fail", "python module(s) missing: " + ", ".join(mods))
+                bad += 1
+            else:
+                say("  avx_vnni           missing, handled: this CPU has AVX512_VNNI, so the image build rewrites those instructions (installer/vnni_compat.py)")
+                rep.add("machine", "avx_vnni (compat patch)", "ok", "no AVX-VNNI; AVX512_VNNI+VL present, instructions are rewritten at build time")
         if not missing:
             say("  cpu features       ok (%s)" % " ".join(f for f, _ in CPU_NEED[:5]))
             rep.add("machine", "cpu features", "ok", " ".join(f for f, _ in CPU_NEED[:5]))
@@ -763,12 +831,14 @@ def cmd_check(a):
             rep.add("tools", name, "ok", "present")
             continue
         state = "MISSING" if ok is False else "unknown"
-        say("  %-24s %s  (Debian/Ubuntu package: %s)" % (name, state, deb))
+        say("  %-24s %s  (%s: %s)" % (name, state, "nixpkgs attribute" if pm == "nix" else "Debian/Ubuntu package", deb))
         rep.add("tools", name, "warn", state.lower(), package=deb, needed_for="phonehub")
-        # package names are only known for apt; elsewhere they are reported, not put in the install command
+        # package names are only known for apt and nix; elsewhere they are reported, not put in the install command
         if ok is False and pm in ("apt", None):
             for one in deb.split():
                 missing_pkgs.setdefault(one, "phonehub")
+        elif ok is False and pm == "nix":
+            missing_pkgs.setdefault(deb, "phonehub")
     # Waydroid is a prerequisite: installing the package is not enough, it has to be set up and working, so it is never
     # part of the install command below.
     wp = find_tool("waydroid")
@@ -894,8 +964,7 @@ def cmd_check(a):
     ph_pkgs = sorted(p for p, u in missing_pkgs.items() if u == "phonehub")
     install = None
     if missing_pkgs:
-        prefix = PKG_INSTALL.get(pm, "sudo apt install")
-        install = "%s %s" % (prefix, " ".join(build_pkgs + ph_pkgs))
+        install = install_command(pm, build_pkgs + ph_pkgs)
         say("")
         say("install the missing packages%s:" % ("" if pm else " (package manager not recognised; these are the Debian/Ubuntu names)"))
         say("    " + install)
@@ -952,19 +1021,21 @@ def check_gnome(a):
             rep.add("tools", name, "ok", "present")
             continue
         state = "MISSING" if ok is False else "unknown"
-        say("  %-24s %s  (Debian/Ubuntu package: %s)" % (name, state, deb))
+        say("  %-24s %s  (%s: %s)" % (name, state, "nixpkgs attribute" if pm == "nix" else "Debian/Ubuntu package", deb))
         rep.add("tools", name, "fail" if ok is False else "warn", state.lower(), package=deb, needed_for="gnome")
         if ok is False:
             bad += 1
             if pm in ("apt", None):
                 for one in deb.split():
                     missing_pkgs.setdefault(one, "gnome")
+            elif pm == "nix":
+                missing_pkgs.setdefault(deb, "gnome")
     nm = find_tool("nmcli")
     say("  %-24s %s" % ("NetworkManager", "ok" if nm else "absent (the trusted-networks firewall needs it; optional)"))
     rep.add("tools", "NetworkManager", "ok" if nm else "info", "present" if nm else "absent: firewall option unavailable")
     install = None
     if missing_pkgs:
-        install = "%s %s" % (PKG_INSTALL.get(pm, "sudo apt install"), " ".join(sorted(missing_pkgs)))
+        install = install_command(pm, sorted(missing_pkgs))
         say("")
         say("install the missing packages:")
         say("    " + install)
@@ -1416,6 +1487,8 @@ def cmd_prepare(a):
     # 3) recipe, app sources and native helpers into the flat work folder the scripts expect
     say("copy recipe and app sources")
     copy_tree(os.path.join(ROOT, "recipe"), W)
+    shutil.copy2(os.path.join(ROOT, "installer", "vnni_compat.py"), os.path.join(W, "vnni_compat.py"))   # used by build-system-img.sh
+    shutil.copy2(os.path.join(ROOT, "host", "phonehub", "set-main-user.py"), os.path.join(W, "set-main-user.py"))   # used by gb-first-user.sh
     copy_tree(os.path.join(ROOT, "android"), W)
     copy_tree(os.path.join(ROOT, "assets", "lock_prompt"), os.path.join(W, "assets", "lock_prompt"))
     stage_native(a, W)

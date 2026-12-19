@@ -5,7 +5,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 @PHONEHUB@/gb-phone-bridge.py
+ExecStart=@PYTHON@ @PHONEHUB@/gb-phone-bridge.py
 Restart=always
 RestartSec=5
 

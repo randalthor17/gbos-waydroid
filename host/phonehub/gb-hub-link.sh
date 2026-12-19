@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # gb-hub-link: keeps GBOS's Cross-Device link alive across restarts (GBOS_WAYDROID_FIXES.md 3.19/3.20).
 # Forces the discovery gate ($GATE.b) -> true during initial service startup, then IMMEDIATELY
 # detaches jdb so no debugger or breakpoint stays attached during normal operation.

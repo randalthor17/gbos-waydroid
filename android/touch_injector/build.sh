@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Build gb-touch.jar (a jar holding classes.dex) for `app_process`, with the same local toolchain as gbcast_app.
 set -e
 cd "$(dirname "$0")"

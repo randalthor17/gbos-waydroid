@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Regenerate src/com/gbos/fakewifi/Defaults.java (needs the HAL AIDL classes compiled to /tmp/fwtest first, see build.sh)
 set -e
 cd "$(dirname "$0")/.."

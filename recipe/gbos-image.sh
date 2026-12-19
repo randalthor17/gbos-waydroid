@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Builds GBOS's system image from the files in this folder and installs it. Run it from the work folder, with sudo:
 #   sudo ./gbos-image.sh install   new install: build, reset Waydroid (old Android data is moved aside), boot
 #   sudo ./gbos-image.sh upgrade   newer base image on a PC that already runs GBOS; accounts, apps and data stay
@@ -148,14 +148,24 @@ fi
 watches="$(cat /proc/sys/fs/inotify/max_user_watches 2>/dev/null || echo 0)"
 if [ "$watches" -gt 0 ] && [ "$watches" -lt 524288 ]; then
   echo "== raising the inotify watch limit ($watches -> 524288), which GBOS needs to start reliably"
-  echo 'fs.inotify.max_user_watches=524288' > /etc/sysctl.d/99-gbos-inotify.conf
-  sysctl -q -p /etc/sysctl.d/99-gbos-inotify.conf || echo "WARNING: could not raise it. If GBOS loops on the boot logo, raise fs.inotify.max_user_watches."
+  if [ -e /etc/NIXOS ]; then
+    sysctl -q -w fs.inotify.max_user_watches=524288 || true      # NixOS: /etc is read-only; persist it with boot.kernel.sysctl (docs/NIXOS.md)
+  else
+    echo 'fs.inotify.max_user_watches=524288' > /etc/sysctl.d/99-gbos-inotify.conf
+    sysctl -q -p /etc/sysctl.d/99-gbos-inotify.conf || echo "WARNING: could not raise it. If GBOS loops on the boot logo, raise fs.inotify.max_user_watches."
+  fi
 fi
 
 # Preflight: two machine-specific conditions that otherwise show up only as a silent failure after a long build.
 # (Both have a loadable-module fix that needs no kernel rebuild: `installer/gbos-install.py addons`, docs/UNSUPPORTED-HARDWARE.md.)
 cpu_missing=""
-for f in gfni vaes vpclmulqdq avx_vnni sha_ni; do grep -m1 '^flags' /proc/cpuinfo | grep -qw "$f" || cpu_missing="$cpu_missing $f"; done
+for f in gfni vaes vpclmulqdq avx_vnni sha_ni; do
+  grep -m1 '^flags' /proc/cpuinfo | grep -qw "$f" && continue
+  # no AVX-VNNI but AVX512_VNNI+VL (AMD Zen 4): build-system-img.sh rewrites those instructions (vnni_compat.py), nothing to emulate
+  if [ "$f" = avx_vnni ] && [ "${VNNI_COMPAT:-auto}" != 0 ] && [ -f ./vnni_compat.py ] \
+     && grep -m1 '^flags' /proc/cpuinfo | grep -qw avx512_vnni && grep -m1 '^flags' /proc/cpuinfo | grep -qw avx512vl; then continue; fi
+  cpu_missing="$cpu_missing $f"
+done
 if [ -n "$cpu_missing" ] && [ ! -d /sys/module/gbos_vexemu ] && [ "${GBOS_IGNORE_CPU:-}" != 1 ]; then
   echo "This CPU lacks:$cpu_missing"
   echo "The Googlebook image uses them in its first processes; Android would die with SIGILL within a second and show nothing."
@@ -365,8 +375,8 @@ build_vendor() {
   rmdir "$mnt" 2>/dev/null
 
   # Verify (read-only).
-  /sbin/debugfs -R "cat /build.prop" "$img" 2>/dev/null | grep -qE "^ro.zygote=zygote64$" || { echo "vendor build.prop patch failed"; return 1; }
-  /sbin/debugfs -R "cat /build.prop" "$img" 2>/dev/null | grep -qx "ro.dalvik.vm.native.bridge=libndk_translation.so" || { echo "selecting the ARM translator failed"; return 1; }
+  debugfs -R "cat /build.prop" "$img" 2>/dev/null | grep -qE "^ro.zygote=zygote64$" || { echo "vendor build.prop patch failed"; return 1; }
+  debugfs -R "cat /build.prop" "$img" 2>/dev/null | grep -qx "ro.dalvik.vm.native.bridge=libndk_translation.so" || { echo "selecting the ARM translator failed"; return 1; }
 }
 
 install_vendor() {
@@ -403,16 +413,20 @@ fi
 # GNOME would process them (double input, overview-on-motion), and systemd-logind would watch waydroid_lid
 # as a lid switch. Make host libinput ignore them and keep logind off them (see the rule file for why it is
 # 65-, not 99-); the container's EventHub reads them directly and is unaffected.
+if [ -e /etc/NIXOS ]; then
+  echo "== NixOS: the udev rules (65-/66-waydroid-*) come from the NixOS configuration (docs/NIXOS.md), not installed here"
+else
 rm -f /etc/udev/rules.d/99-waydroid-input-ignore.rules   # pre-0.1.4 name; its TAG-= could not untag
 install -D -m 644 "$W/65-waydroid-input-ignore.rules" /etc/udev/rules.d/65-waydroid-input-ignore.rules
 # GBOS attaches ~45 APEX/vendor images as loop devices; keep them out of GNOME Files' sidebar (see the rule file).
 install -D -m 644 "$W/66-waydroid-loop-ignore.rules" /etc/udev/rules.d/66-waydroid-loop-ignore.rules
 udevadm control --reload-rules 2>/dev/null
+fi
 
 # netd (Android 17) uses legacy iptables; the container shares the host kernel and can't load
 # modules itself, so load the legacy ip_tables modules on the host first and persist them in
 # /etc/modules-load.d so Waydroid still boots after a host reboot without running gbos-image.sh.
-cat > /etc/modules-load.d/waydroid-iptables.conf <<'MODS'
+[ -e /etc/NIXOS ] || cat > /etc/modules-load.d/waydroid-iptables.conf <<'MODS'   # NixOS: boot.kernelModules instead
 ip_tables
 iptable_filter
 iptable_nat
@@ -565,6 +579,17 @@ fi
 cp /var/lib/waydroid/waydroid.log "$LOGS/" 2>/dev/null
 waydroid status > "$LOGS/status.txt" 2>&1
 chown -R "$U" "$LOGS"
+
+if [ -z "$booted" ] && [ -x "$W/gb-first-user.sh" ]; then
+  # Android 17 (headless system user) boots into user 0, whose HOME is the setup wizard: nothing draws and boot_completed never
+  # comes. gb-first-user.sh disables the wizard for user 0 and makes user 10 the main user so the next boot goes straight to it.
+  echo "== GBOS did not finish starting yet: running the first-boot user setup (gb-first-user.sh)"
+  SUDO_USER="$U" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}" "$W/gb-first-user.sh" && \
+    for _ in $(seq 1 60); do
+      [ "$(timeout 5 waydroid shell -- getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { booted=1; break; }
+      sleep 5
+    done
+fi
 
 if [ -z "$booted" ]; then
   echo "== GBOS had not finished starting after ${took} seconds. Logs of the attempt: $LOGS"

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Build + sign the Wi-Fi resource overlay. Output: build/gbos-wifi-overlay.apk. Needs aapt2 and the framework-res.apk of the
 # image (or any recent one), and the signer of android/svc_stub_apk; override the three paths with AAPT2 / FRAMEWORK_RES / APKSIG.
 set -e

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # gb-phone-setup: set up the phone side of Phone Hub / App Cast over wireless debugging (or USB), in one go.
 #
 #   gb-phone-setup.sh --connect IP:PORT --work W     install W/gbcast_app/build/gbcast.apk and set everything up

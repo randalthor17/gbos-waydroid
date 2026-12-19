@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # QEMU test bed (rule 5) for the BUILT-IN gbos_vexemu (CONFIG_GBOS_VEXEMU=y). Same programs and checks as
 # ../vexemu/test/test-qemu.sh, but nothing is insmod'ed: the emulator must already be active when the first userland
 # process (our init) starts, which is exactly what bare-metal GBOS needs.

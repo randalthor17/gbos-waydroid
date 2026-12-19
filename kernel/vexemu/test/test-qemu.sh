@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Test gbos_vexemu without touching real hardware: boot YOUR kernel image in QEMU with software emulation (TCG) as a
 # CPU that lacks the instructions (Skylake-Client), and run two test programs as init:
 #   vextest  every emulated instruction vs the validated arithmetic (9000+ cases)
