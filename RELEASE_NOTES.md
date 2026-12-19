@@ -14,8 +14,8 @@ Ubuntu 26.04) and one Pixel 7. Expect to read the docs and do some troubleshooti
 
 - **Phone widgets on the GNOME desktop couldn't be moved or tapped with a finger.** On a touchscreen a drag left the
   widget where it was and opened its menu instead, and a quick tap did the same rather than reaching the phone's widget.
-  Touching the resize corner could leave the widget holding all input. Drag, tap, long press (menu) and the resize
-  corner now work by touch as they do with a mouse.
+  Drag, tap and long press (menu) now work by touch as they do with a mouse. To resize by touch, use the long-press
+  menu: dragging the corner to resize still works only with a mouse.
 - From v0.8.3-pre: widgets remember a place for each screen layout, so turning a convertible to portrait and back
   puts them where they were. Places saved by earlier versions carry over.
 
