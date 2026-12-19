@@ -24,7 +24,8 @@ name. Instead we scan the phone's LAN address for open ports and let `adb connec
 which one is adbd (it does the TLS handshake and the key check, so a wrong port fails fast).
 
 USAGE
-    python3 phone_rearm.py --phone 192.0.2.99 --agent-port 8110 --token <hex> [--relay-pid FILE]
+    python3 phone_rearm.py --phone 192.0.2.99 --agent-port 8110 [--token <hex>] [--relay-pid FILE]
+                                  (no --token: the stored link token, which keeps it out of `ps`)
     python3 phone_rearm.py --pair SERIAL          pair the phone on adb with this PC (gb-phone-setup.sh)
 
 The app connects to TCP 8091 (--listen-port) and sends a line starting with "REARM". Only the
@@ -526,7 +527,10 @@ def restart_relay(serial, phone_ip, port, token, touch_port=None):
         old = int(pidfile.read_text().strip())
     except Exception:
         pass
-    touch_args = ["--phone-touch", phone_ip, str(touch_port), token] if touch_port else []
+    # "-" makes the relay read the token from its 0600 file: on the command line it would show in `ps`.
+    arg_tok = "-" if token == gbos_env.agent_token() else token
+    same_tok = lambda t: t == arg_tok or (t != "-" and t == token)   # a relay started by an older version
+    touch_args = ["--phone-touch", phone_ip, str(touch_port), arg_tok] if touch_port else []
     existing_touch = []
     if old:
         # Leave an already-correct relay untouched when STATUS polls land here, and preserve its
@@ -536,13 +540,14 @@ def restart_relay(serial, phone_ip, port, token, touch_port=None):
             if "--phone-touch" in argv:
                 i = argv.index("--phone-touch")
                 cand = argv[i + 1:i + 4]
-                if len(cand) == 3 and cand[0] == phone_ip and cand[2] == token:
+                if len(cand) == 3 and cand[0] == phone_ip and same_tok(cand[2]):
                     existing_touch = ["--phone-touch"] + cand
             if not touch_args and existing_touch:
                 touch_args = existing_touch
             if "--phone-tcp" in argv:
                 i = argv.index("--phone-tcp")
-                tcp_match = argv[i + 1:i + 4] == [phone_ip, str(port), token]
+                cand = argv[i + 1:i + 4]
+                tcp_match = len(cand) == 3 and cand[:2] == [phone_ip, str(port)] and same_tok(cand[2])
                 touch_match = (not touch_args) or (existing_touch == touch_args)
                 if tcp_match and touch_match:
                     log(f"input_relay pid={old} already points at {phone_ip}:{port}"
@@ -560,7 +565,7 @@ def restart_relay(serial, phone_ip, port, token, touch_port=None):
     relay_env["GB_RELAY_BIND"] = gbos_env.BRIDGE_IP       # GBOS reads it; never the LAN
     relay_env["GB_INPUT_ALLOW"] = gbos_env.input_allow()
     p = subprocess.Popen(["python3", str(APPDIR / "input_relay.py"), serial or "lan",
-                          "--phone-tcp", phone_ip, str(port), token] + touch_args,
+                          "--phone-tcp", phone_ip, str(port), arg_tok] + touch_args,
                          stdout=logf, stderr=subprocess.STDOUT,
                          env=relay_env,
                          start_new_session=True, stdin=subprocess.DEVNULL)
@@ -790,7 +795,9 @@ def main():
         sys.exit(upgrade_helper(sys.argv[2]))
     ap = argparse.ArgumentParser()
     ap.add_argument("--phone", required=True, help="the phone's LAN IP")
-    ap.add_argument("--token", required=True, help="token the re-armed agent must accept")
+    ap.add_argument("--token", default="",
+                    help="token the re-armed agent must accept (default: the stored link token; on the command line "
+                         "it shows in `ps`)")
     ap.add_argument("--agent-port", type=int, default=8110,
                     help="port to ask for (the agent re-uses it if it is free)")
     ap.add_argument("--listen-port", type=int, default=8091)
@@ -800,6 +807,9 @@ def main():
     ap.add_argument("--no-disable-after", dest="disable_after", action="store_false",
                     help="leave wireless debugging on afterwards (debugging only)")
     args = ap.parse_args()
+    args.token = args.token or gbos_env.agent_token()
+    if not args.token:
+        sys.exit("phone_rearm: no stored link token (pair the phone first)")
 
     srv = socket.socket()
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

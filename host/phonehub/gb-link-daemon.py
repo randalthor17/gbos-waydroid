@@ -843,7 +843,7 @@ def _rearm_server_loop():
                 if phone and token:
                     with open(gbos_env.run_path("appcast_rearm.log"), "a") as logf:
                         child = subprocess.Popen(
-                            [_sys.executable, script, "--phone", phone, "--token", token],
+                            [_sys.executable, script, "--phone", phone],   # it reads the token file (not in `ps`)
                             stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
                     print(f"[gb-link-daemon] started the phone app's status server on :{REARM_PORT} "
                           f"(phone {phone})", flush=True)

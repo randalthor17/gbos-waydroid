@@ -629,12 +629,18 @@ def main():
                             relay_env, gbos_env.run_path("appcast_host_relay.log"))
                 # Lets the phone app replace the hand-typed IP: it broadcasts a probe and this
                 # answers with the port to push to, from whatever address DHCP has given us today.
-                spawn_relay("discovery responder",
-                            ["python3", str(APPDIR / "discover_host.py")],
-                            dict(relay_env, GB_PHONE_VIDEO_PORT=str(args.phone_video_port),
-                                 GB_PHONE_INPUT_PORT=str(args.phone_input_port)),
-                            gbos_env.run_path("appcast_discover.log"))
-                log("discovery responder on udp:8096 — the app can find this laptop by itself")
+                # gb-discover.service normally answers already. Every copy bound to :8096 answers every
+                # broadcast, and copies left by killed sessions piled up (three replies per probe), so a
+                # session only starts its own when the service is not running.
+                if subprocess.run(["systemctl", "--user", "is-active", "--quiet", "gb-discover"]).returncode == 0:
+                    log("discovery responder: gb-discover.service answers on udp:8096")
+                else:
+                    spawn_relay("discovery responder",
+                                ["python3", str(APPDIR / "discover_host.py")],
+                                dict(relay_env, GB_PHONE_VIDEO_PORT=str(args.phone_video_port),
+                                     GB_PHONE_INPUT_PORT=str(args.phone_input_port)),
+                                gbos_env.run_path("appcast_discover.log"))
+                    log("discovery responder on udp:8096 — the app can find this laptop by itself")
                 if args.input_agent:
                     # The token must outlive a laptop reboot: the phone's agent and touch injector keep running
                     # with the token they were started with. MEASURED 2026-11-03: /tmp was wiped by a reboot, the
@@ -668,8 +674,8 @@ def main():
                 if token:
                     p = subprocess.Popen(
                         ["python3", str(APPDIR / "input_relay.py"), pixel or "lan",
-                         "--phone-tcp", phone_ip, str(port), token]
-                        + (["--phone-touch", phone_ip, str(TOUCH_PORT), token]
+                         "--phone-tcp", phone_ip, str(port), "-"]   # "-": the relay reads the token file (not in `ps`)
+                        + (["--phone-touch", phone_ip, str(TOUCH_PORT), "-"]
                            if TOUCH_PORT and token == agent_token else []),
                         stdout=ilog, stderr=subprocess.STDOUT, env=relay_env)
                     relays.append(p)
@@ -688,7 +694,7 @@ def main():
                     rlog = open(gbos_env.run_path("appcast_rearm.log"), "w")
                     relays.append(subprocess.Popen(
                         ["python3", str(APPDIR / "phone_rearm.py"),
-                         "--phone", phone_ip, "--token", agent_token,
+                         "--phone", phone_ip,   # no --token: it reads the token file (not in `ps`)
                          "--agent-port", str(agent_port or args.phone_input_port)],
                         stdout=rlog, stderr=subprocess.STDOUT))
                     log("re-arm server on :8091 (the phone app's button can start the agent with "
@@ -738,8 +744,8 @@ def main():
                             tport = None
                         p_rel = subprocess.Popen(
                             ["python3", str(APPDIR / "input_relay.py"), pixel or "lan",
-                             "--phone-tcp", new_ip, str(detected_port), agent_token]
-                            + (["--phone-touch", new_ip, str(tport), agent_token]
+                             "--phone-tcp", new_ip, str(detected_port), "-"]
+                            + (["--phone-touch", new_ip, str(tport), "-"]
                                if tport else []),
                             stdout=ilog_append, stderr=subprocess.STDOUT, env=relay_env)
                         relays.append(p_rel)
@@ -761,7 +767,7 @@ def main():
                         rlog_append = open(gbos_env.run_path("appcast_rearm.log"), "a")
                         p_rearm = subprocess.Popen(
                             ["python3", str(APPDIR / "phone_rearm.py"),
-                             "--phone", new_ip, "--token", agent_token,
+                             "--phone", new_ip,
                              "--agent-port", str(detected_port)],
                             stdout=rlog_append, stderr=subprocess.STDOUT)
                         relays.append(p_rearm)
@@ -1119,10 +1125,25 @@ def main():
         idled = True
         log("window closed -> feed stopped; KEEPING the frida session (no unload, no detach)")
         log("ambient + CDS stay as they are. Ctrl-C here for a full stop.")
+        # As in the stream loop: Frida reports the app's death at once and pidof is a 5 s backstop (it ran every 0.5 s,
+        # two adb round trips a second for as long as the window stayed closed). One failed lookup is not a death: the
+        # full stop below force-stops ambient when its pid is still ours, so a false "gone" would cost CDS.
+        last_check, misses = time.time(), 0
         while not stop_requested:
             time.sleep(0.5)
-            cur = ambient_pid(serial)
-            if cur != pid:
+            if rig.detached_reason in ("process-terminated", "process-replaced"):
+                log(f"ambient died while idle (agent detached: {rig.detached_reason})")
+                break
+            if time.time() - last_check < 5:
+                continue
+            last_check = time.time()
+            try:
+                cur = ambient_pid(serial)
+            except Exception as e:
+                log(f"idle: pid check failed ({type(e).__name__}); will retry")
+                continue
+            misses = misses + 1 if cur is None else 0
+            if (cur is not None and cur != pid) or misses >= 2:
                 log(f"ambient changed while idle (pid {pid} -> {cur})")
                 break
 

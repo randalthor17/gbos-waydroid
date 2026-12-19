@@ -17,6 +17,7 @@
 #                         stops working.
 #
 #   python3 input_relay.py <PIXEL_SERIAL> [--phone-tcp IP PORT TOKEN] [--phone-touch IP PORT TOKEN]
+#   TOKEN "-" = the stored link token ($GB_STATE/agent-token): a token on the command line shows in `ps`.
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "lib"))
 import gbos_env  # noqa: E402  shared runtime config: private run dir, container/LAN discovery
@@ -24,21 +25,34 @@ import gbos_files_tls  # noqa: E402  the TLS control channel to the phone helper
 import os, select, socket, subprocess, sys, threading, time
 
 _argv = list(sys.argv[1:])
+
+
+def _token(arg):
+    # "-": read the link token from its 0600 file. Any user on the laptop can read another's command line, so the
+    # launchers pass "-"; a literal token (older launchers) still works.
+    if arg != "-":
+        return arg
+    tok = gbos_env.agent_token()
+    if not tok:
+        sys.exit("input_relay: no stored link token (pair the phone first)")
+    return tok
+
+
 PHONE = None
 if "--phone-tcp" in _argv:
     _i = _argv.index("--phone-tcp")
-    PHONE = (_argv[_i + 1], int(_argv[_i + 2]), _argv[_i + 3])
+    PHONE = (_argv[_i + 1], int(_argv[_i + 2]), _token(_argv[_i + 3]))
     del _argv[_i:_i + 4]
 
 TOUCH = None
 if "--phone-touch" in _argv:
     _i = _argv.index("--phone-touch")
-    TOUCH = (_argv[_i + 1], int(_argv[_i + 2]), _argv[_i + 3])
+    TOUCH = (_argv[_i + 1], int(_argv[_i + 2]), _token(_argv[_i + 3]))
     del _argv[_i:_i + 4]
 
 PIXEL = _argv[0] if _argv else ""
 if not PIXEL:
-    sys.exit("usage: input_relay.py <PIXEL_SERIAL|lan> [--phone-tcp IP PORT TOKEN] [--phone-touch IP PORT TOKEN]")
+    sys.exit("usage: input_relay.py <PIXEL_SERIAL|lan> [--phone-tcp IP PORT TOKEN|-] [--phone-touch IP PORT TOKEN|-]")
 # GB_RELAY_BIND: the container reaches this socket on Waydroid's bridge (the default; `adb reverse` has been measured
 # to accept connections and forward zero bytes after a while). It is plaintext and can drive the phone, so it is never
 # bound to the LAN; GB_INPUT_ALLOW further limits who on the bridge may use it.

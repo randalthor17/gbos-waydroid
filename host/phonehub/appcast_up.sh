@@ -322,9 +322,9 @@ watch_phone() {
                 # the token. MEASURED 2026-11-28: a fresh random token here left a days-old agent on the old one, so
                 # the relay's launch / Home lines were silently dropped (apps opened from GBOS showed whatever the
                 # phone had up) while live touch, restarted with the new token, kept working.
-                local tok
-                tok=$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import gbos_env; print(gbos_env.agent_token(create=True))' "$W/lib")
-                "$PY" "$APPDIR/phone_rearm.py" --phone "$ip" --token "$tok" \
+                # Made here if missing; the server reads it from the file itself (a --token argument shows in `ps`).
+                "$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import gbos_env; gbos_env.agent_token(create=True)' "$W/lib"
+                "$PY" "$APPDIR/phone_rearm.py" --phone "$ip" \
                     >>$GB_RUN/appcast_rearm.log 2>&1 &
             fi
             return 0
@@ -528,6 +528,7 @@ supervise() {
             # Waiting, not restarting: the user can reopen the window, and restarting the session here
             # would force-stop ambient (taking CDS down) for no reason.
             log "standing by while the window is closed (gb-appcast status shows this state)"
+            local gone=0
             while :; do
                 sleep 10
                 if [ -n "$SESS_PID" ] && ! kill -0 "$SESS_PID" 2>/dev/null; then
@@ -539,9 +540,21 @@ supervise() {
                     stop_session
                     break
                 fi
+                # The idle session is attached to an ambient that is gone, so stop it before the next one starts
+                # (it used to be left to exit by itself, and could overlap the new session). Its clean stop
+                # force-stops ambient only while the pid is still its own, so a replacement ambient is left alone.
                 cur=$(ambient_pid)
                 if [ -n "$SESS_AMBIENT" ] && [ -n "$cur" ] && [ "$cur" != "$SESS_AMBIENT" ]; then
                     log "ambient was replaced while idle (pid $SESS_AMBIENT -> $cur); re-attaching"
+                    stop_session
+                    break
+                fi
+                # Gone with nothing in its place: two misses in a row, so one failed adb call is not a death.
+                if [ -z "$cur" ]; then gone=$((gone + 1)); else gone=0; fi
+                if [ "$gone" -ge 2 ]; then
+                    log "ambient disappeared while idle; stopping session and cleaning up relays before restart"
+                    stop_session
+                    kill_stale_relays
                     break
                 fi
             done

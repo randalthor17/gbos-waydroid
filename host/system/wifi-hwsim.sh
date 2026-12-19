@@ -7,7 +7,7 @@
 #   sudo ./wifi-hwsim.sh down     move/remove them again (the radio returns to the host when the container's namespace goes away)
 #   sudo ./wifi-hwsim.sh status   show what exists on the host and in the container (read-only)
 #   sudo ./wifi-hwsim.sh watch    loop forever (the systemd unit gb-wifi-host.service): whenever the container is running and has no Wi-Fi radio,
-#                                 do what `up` does
+#                                 do what `up` does, and publish the host's Wi-Fi name to it
 #
 # It never touches the real Wi-Fi adapter: only the phy that mac80211_hwsim creates is moved. NetworkManager is told to ignore the
 # virtual interface while it is still on the host. The radio has to be moved again whenever the container restarts (the namespace is new).
@@ -89,20 +89,36 @@ publish_ssid() {
     local d ssid
     d=$(sed -n 's#^lxc.mount.entry = \(/[^ ]*\) data .*#\1#p' /var/lib/waydroid/lxc/waydroid/config_session 2>/dev/null | head -1)
     [ -d "$d/local/tmp" ] || return 0
-    ssid=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | sed -n 's/^yes://p' | head -1)
+    # --rescan no: NetworkManager's current list is enough. A plain `nmcli dev wifi` asks for a new scan whenever the
+    # last is over 30 s old, so polling it scanned the real Wi-Fi card every ~35 s, around the clock (MEASURED 2026-12-18).
+    ssid=$(nmcli -t -f ACTIVE,SSID dev wifi list --rescan no 2>/dev/null | sed -n 's/^yes://p' | head -1)
     [ -n "$ssid" ] || return 0          # not on Wi-Fi right now: keep whatever name the container already has
     [ "$(cat "$d/local/tmp/gb-host-ssid" 2>/dev/null)" = "$ssid" ] || { printf '%s' "$ssid" > "$d/local/tmp/gb-host-ssid.tmp" && mv -f "$d/local/tmp/gb-host-ssid.tmp" "$d/local/tmp/gb-host-ssid"; echo "published host SSID: $ssid"; }
 }
 
 watch() {
     [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
+    # Only a running container needs either job. The SSID is published at once for a new container, then every 30 s;
+    # the radios are checked until a container has them, then once a minute (they only leave with its namespace).
+    local P ok_pid="" seen_pid="" n=0
     while true; do
-        publish_ssid
         P=$(cpid)
-        if [ -n "$P" ] && [ "$(cphys "$P" | wc -l)" -lt $RADIOS ] && [ -e /proc/$P/ns/net ]; then
-            echo "container (pid $P) has fewer than $RADIOS Wi-Fi radios: adding"
-            up </dev/null >/dev/null 2>&1 || echo "up failed (will retry)"
+        if [ -n "$P" ]; then
+            if [ "$P" != "$seen_pid" ] || [ $((n % 6)) -eq 0 ]; then
+                publish_ssid
+            fi
+            seen_pid=$P
+            if { [ "$P" != "$ok_pid" ] || [ $((n % 12)) -eq 0 ]; } && [ -e /proc/$P/ns/net ]; then
+                if [ "$(cphys "$P" | wc -l)" -lt $RADIOS ]; then
+                    ok_pid=""
+                    echo "container (pid $P) has fewer than $RADIOS Wi-Fi radios: adding"
+                    up </dev/null >/dev/null 2>&1 || echo "up failed (will retry)"
+                else
+                    ok_pid=$P
+                fi
+            fi
         fi
+        n=$((n + 1))
         sleep 5
     done
 }
