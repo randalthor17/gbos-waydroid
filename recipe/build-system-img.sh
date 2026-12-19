@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Merge the Googlebook system_a + system_ext_a + product_a erofs images into one
 # system-as-root image (system.img) in the layout Waydroid expects.
 #
@@ -53,6 +53,22 @@ for spec in ${EXTRA_FILES:-}; do
   echo "== installing $dest"
   install -D -o 0 -g 0 -m "${mode:-644}" "$src" "root/$dest"
 done
+
+# AVX-VNNI compatibility: on a CPU that has AVX512_VNNI but not AVX-VNNI (AMD Zen 4) the VEX-encoded dot-product instructions in
+# linker64, init, surfaceflinger, libhwui ... would be SIGILL. vnni_compat.py rewrites each site to a jump to an EVEX trampoline
+# (full speed, no kernel module) and recomputes libcrypto's FIPS self-check hash. VNNI_COMPAT=0 skips it, =1 forces it, default: only
+# when this CPU needs it. Under sudo the python3 must have capstone and elftools: GBOS_PYTHON=/path/to/python3 selects it.
+case "${VNNI_COMPAT:-auto}" in
+  0) ;;
+  *)
+    PY="${GBOS_PYTHON:-python3}"
+    if [ "${VNNI_COMPAT:-auto}" = 1 ] || "$PY" ./vnni_compat.py needed >/dev/null 2>&1; then
+      echo "== rewriting AVX-VNNI instructions for this CPU (vnni_compat.py)"
+      rm -rf vnni-work; mkdir -p vnni-work
+      "$PY" ./vnni_compat.py tree root --work vnni-work || { echo "vnni_compat.py failed"; exit 1; }
+      rm -rf vnni-work
+    fi ;;
+esac
 
 # Remove init .rc files for ChromeOS/host daemons that have no hardware to talk to in the container and
 # otherwise crash-loop (timberslide = ChromeOS embedded-controller log collector; spams a FATAL every

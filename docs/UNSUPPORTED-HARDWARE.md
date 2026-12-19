@@ -95,3 +95,26 @@ had been on and off during the day, and the cause was not investigated. One mach
 Expect to hit different things. The checks in step 1 and the self-verification in step 2 are there so that the failures
 are loud and early rather than silent. If something here does not match what you see, the symptom index in
 [FIX-CATALOG](FIX-CATALOG.md) is organized to find it, and new findings belong there.
+
+## AMD Zen 4 and other CPUs with AVX512_VNNI but no AVX-VNNI
+
+`check` reports `avx_vnni` as handled (no kernel module, no slow emulation) when the CPU has `avx512_vnni` and `avx512vl`. The image uses the
+VEX-encoded dot-product instructions (`vpdpbusd`, `vpdpbusds`, `vpdpwssd`, `vpdpwssds`) in boot-critical code; those four opcodes also exist in an
+EVEX encoding that such CPUs run with the same result. `installer/vnni_compat.py` rewrites each site at image-build time: the 5-byte VEX instruction
+becomes a `jmp rel32` to a trampoline (the EVEX instruction, then a jump back) in a new segment made from the file's `PT_NOTE`. Full speed, nothing
+loaded into the kernel.
+
+* **When it runs.** `recipe/build-system-img.sh` calls it on the merged tree when `vnni_compat.py needed` says so (`VNNI_COMPAT=0` skips it,
+  `=1` forces it). Under `sudo`, `GBOS_PYTHON` must point at a python3 that has `capstone` and `elftools` (Debian: `python3-capstone python3-pyelftools`;
+  `nix develop` has them).
+* **What it touches.** ELF files in the tree (in place, so owner, mode and labels stay) and every APEX payload: patched APEX files are staged under
+  `/system/etc/vnni-gb/` and bind-mounted over the mounted APEX copies by `/system/etc/init/vnni-compat.rc` (the mechanism `netbpfload.rc` uses).
+* **libcrypto.** BoringCrypto checks its own code at load, so a patched copy must carry a new stored hash. The tool loads each patched copy under
+  Android's own linker (taken from the image's runtime APEX, run on the build host), reads the hash the module reports and writes it in, as BoringSSL's
+  own build step does. The check stays active: any other change to the module still fails it. The result is no longer the validated binary.
+* **Sites are found by disassembly**, walking every function listed in `.eh_frame` with Capstone, not by scanning bytes (a byte scan has false positives).
+  Candidates in code without unwind information are reported (`note: ... left alone`) and not touched.
+* **Tested** (`tools/test-vnni-compat.py`, no image needed): 264 instruction forms, all four opcodes, xmm/ymm, registers 0-15, SIB, every displacement
+  size, RIP-relative, aliasing and saturation extremes: all correct after patching, all SIGILL before, on a Ryzen 5 7600. On real Googlebook files, under
+  the image's own bionic linker: a forced VNNI path in `libz` (SIGILL unpatched, correct patched), `toybox` checksums and `gzip` through patched libraries
+  and a patched `linker64`. **Not tested here:** a full boot.
