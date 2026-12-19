@@ -173,19 +173,15 @@ on early-init
 
 # We run ro.zygote=zygote64 (64-bit only; the Googlebook system has no 32-bit libs/linker). But the
 # framework always has a secondary-zygote socket address, and ActivityManagerService.finishBooting ->
-# ZygoteProcess.bootCompleted() connects to /dev/socket/zygote_secondary to notify it; with no secondary
-# zygote that connect throws -> FATAL on the android.display thread -> system_server crashes right as it
-# finishes booting (the "almost reaches desktop then restarts" loop). Provide a secondary zygote that is
-# just a second 64-bit app_process64 (no --start-system-server): it's never used for forking (abilist32
-# is empty, so no 32-bit app is ever routed to it), it only needs to exist so bootCompleted succeeds.
-service zygote_secondary /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote_secondary --enable-lazy-preload
+# ZygoteProcess.bootCompleted() / USAP / denylist hooks connect to /dev/socket/zygote_secondary; with no secondary
+# zygote that connect throws. Serve the tiny wire protocol in native C (~12 KB RSS instead of a second 32.5 MB ART VM),
+# returning "none" for --query-abi-list and 0 for control commands so all apps still fork from primary zygote64.
+service zygote_secondary /system/bin/gb-zygote-stub
     class main
-    priority -20
     user root
-    group root readproc reserved_disk
+    group root system
     socket zygote_secondary stream 660 root system
     socket usap_pool_secondary stream 660 root system
-    task_profiles ProcessCapacityHigh MaxPerformance
 
 # Present the full Android display as one host Wayland window as soon as SurfaceFlinger is up, not at
 # boot_completed. In single-window mode Waydroid only holds a persistent on-screen window while
@@ -395,6 +391,12 @@ service vendor.bluetooth-1-1 /system/bin/sh /system/bin/gb-bthal.sh
     class hal
     user root
     group root bluetooth
+
+# desktop-sar-service is persistent="true", so pm disable in gb-firstboot.sh cannot prevent ActivityManager
+# from launching it (~26 MB RSS, retrying missing IDesktopWifiExt every 5 s). Hide its folder before zygote starts.
+on post-fs-data
+    mkdir /dev/gb-empty 0555 root root
+    mount none /dev/gb-empty /system_ext/priv-app/desktop-sar-service bind
 
 # The Android 17 vendor image's sensors HAL invents sensors: run without any. See /system/bin/gb-nosensors.sh.
 on post-fs-data

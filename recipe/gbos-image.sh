@@ -298,6 +298,8 @@ EXTRA_FILES="$EXTRA_FILES $W/bpfloader-gb:system/bin/bpfloader:755"
 # Test BPF programs required on userdebug builds by BpfLoader-rs (missing from Googlebook user image; from ATV16 donor)
 EXTRA_FILES="$EXTRA_FILES $W/atv16/root/system/etc/bpf/bpfRingbufProg.bpf:system/etc/bpf/bpfRingbufProg.bpf:644"
 EXTRA_FILES="$EXTRA_FILES $W/atv16/root/system/etc/bpf/memevents/bpfMemEventsTest.bpf:system/etc/bpf/memevents/bpfMemEventsTest.bpf:644"
+# Persistent zygote_secondary socket stub (~12 KB RSS instead of a second 32.5 MB PSS ART VM; abilist32 is empty).
+EXTRA_FILES="$EXTRA_FILES $W/gb-zygote-stub:system/bin/gb-zygote-stub:755"
 export EXTRA_FILES
 
 # Vendor: Waydroid's image advertises 32-bit x86 (abilist32=x86, ro.zygote=zygote64_32), but the Googlebook system is

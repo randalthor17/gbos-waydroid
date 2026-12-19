@@ -9,7 +9,7 @@ TOOLBIN := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin
 CC_AND  := $(TOOLBIN)/x86_64-linux-android34-clang
 OUT     ?= out
 
-HOST_BINS := $(OUT)/unlock-signin $(OUT)/eval-js $(OUT)/gb-dhcpd $(OUT)/gb-portrelay
+HOST_BINS := $(OUT)/unlock-signin $(OUT)/eval-js $(OUT)/gb-dhcpd $(OUT)/gb-portrelay $(OUT)/gb-zygote-stub
 NDK_BINS  := $(OUT)/input-bridge $(OUT)/vpd-stub $(OUT)/libgb-sf-waydroid.so $(OUT)/libgb-hwc-waydroid.so $(OUT)/libnative_bridge_vdso.so
 
 all: $(NDK_BINS) $(HOST_BINS)
@@ -50,6 +50,9 @@ $(OUT)/gb-dhcpd: ../recipe/fakeap/gb-dhcpd.c | $(OUT)
 	gcc -O2 -static -o $@ $<
 
 $(OUT)/gb-portrelay: ../recipe/portrelay/gb-portrelay.c | $(OUT)
+	gcc -O2 -static -o $@ $<
+
+$(OUT)/gb-zygote-stub: gb-zygote-stub.c | $(OUT)
 	gcc -O2 -static -o $@ $<
 
 # Optional hybrid-GPU module (gpu/): the Vulkan routing shim that is mounted into the container as vulkan.virtio.so.

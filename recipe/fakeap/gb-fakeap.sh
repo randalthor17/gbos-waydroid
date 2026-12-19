@@ -14,7 +14,7 @@ UPLINK=eth0
 CONF=/data/misc/wifi/gb-ap.conf
 DHCPD=${DHCPD:-/system/bin/gb-dhcpd}
 LOG=/data/local/tmp/gb-fakeap.log
-exec >>$LOG 2>&1
+exec >$LOG 2>&1
 echo "== $(date) gb-fakeap start"
 
 # wait for the AP radio

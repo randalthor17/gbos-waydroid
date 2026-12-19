@@ -26,7 +26,7 @@ done
 for i in $(seq 1 100); do                      # up to ~20 s (0.2s poll), so bthal starts as soon as the helper answers
     if toybox nc -w 1 $HOST $PORT </dev/null >/dev/null 2>&1; then
         CLASSPATH=/system/etc/bthal.apk:/system/framework/android.hidl.base-V1.0-java.jar:/system/framework/android.hidl.manager-V1.0-java.jar \
-            exec app_process /system/bin com.gbos.bthal.Main $HOST $PORT
+            exec app_process -Xmx24m -XX:HeapTargetUtilization=0.75 -XX:HeapMaxFree=2m -XX:HeapMinFree=512k /system/bin com.gbos.bthal.Main $HOST $PORT
     fi
     sleep 0.2
 done

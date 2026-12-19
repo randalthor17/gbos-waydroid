@@ -214,6 +214,20 @@ public class Main {
         return pm.queryIntentActivities(intent, flags);
     }
 
+    private static Set<String> collectLauncherPackages(Context ctx, int userId) {
+        List<ResolveInfo> infos = queryLauncherActivities(ctx, userId, null);
+        Set<String> out = new HashSet<>();
+        if (infos == null) return out;
+        for (ResolveInfo ri : infos) {
+            if (ri == null || ri.activityInfo == null) continue;
+            String pkg = ri.activityInfo.packageName;
+            if (pkg != null && !pkg.isEmpty()) {
+                out.add(pkg);
+            }
+        }
+        return out;
+    }
+
     private static Map<String, AppEntry> collectApps(Context ctx, int userId, String filterPkg) {
         PackageManager pm = ctx.getPackageManager();
         List<ResolveInfo> infos = queryLauncherActivities(ctx, userId, filterPkg);
@@ -248,10 +262,15 @@ public class Main {
         File dst = new File(ICONS_DIR, pkg + ".png");
         if (!force && dst.exists() && dst.length() > 0) return;
         File tmp = new File(ICONS_DIR, "." + pkg + ".png.tmp");
+        Bitmap raw = null;
+        Bitmap bmp = null;
         try {
             Drawable d = ri.loadIcon(pm);
             if (d == null) return;
-            Bitmap bmp = drawableToBitmap(d, 96);
+            if (d instanceof BitmapDrawable) {
+                raw = ((BitmapDrawable) d).getBitmap();
+            }
+            bmp = drawableToBitmap(d, 96);
             if (bmp == null) return;
             try (FileOutputStream fos = new FileOutputStream(tmp)) {
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
@@ -266,6 +285,10 @@ public class Main {
         } catch (Throwable t) {
             Log.w(TAG, "writeIconPng failed for " + pkg + ": " + t);
             tmp.delete();
+        } finally {
+            if (bmp != null && bmp != raw) {
+                bmp.recycle();
+            }
         }
     }
 
@@ -367,11 +390,11 @@ public class Main {
                         if (mon != lastMonitor || uid != lastNotifiedUid) {
                             lastMonitor = mon;
                             lastNotifiedUid = uid;
-                            knownPkgs = new HashSet<>(collectApps(ctx, uid, null).keySet());
+                            knownPkgs = collectLauncherPackages(ctx, uid);
                             hasBaseline = true;
                             sendUserUnlocked(mon, uid);
                         } else if (hasBaseline) {
-                            Set<String> curPkgs = new HashSet<>(collectApps(ctx, uid, null).keySet());
+                            Set<String> curPkgs = collectLauncherPackages(ctx, uid);
                             for (String pkg : curPkgs) {
                                 if (!knownPkgs.contains(pkg)) {
                                     sendPackageStateChanged(mon, PACKAGE_ADDED, pkg, uid);
@@ -536,6 +559,8 @@ public class Main {
                         for (AppEntry e : apps.values()) {
                             e.writeToParcel(reply);
                         }
+                        apps.clear();
+                        Runtime.getRuntime().gc();
                         return true;
                     }
                     case TX_GET_APP_INFO: {

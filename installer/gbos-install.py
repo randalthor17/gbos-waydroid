@@ -1147,7 +1147,8 @@ NATIVE_NDK = ["input-bridge", "vpd-stub"]
 NATIVE_NDK_OPT = {"libgb-sf-waydroid.so": "multi-window shim unavailable", "libgb-hwc-waydroid.so": "multi-window shim unavailable",
                   "libnative_bridge_vdso.so": "ARM apps will crash"}      # name: what is lost without it
 NATIVE_HOST = {"unlock-signin": "unlock-signin", "eval-js": "eval-js",
-               "gb-dhcpd": "fakeap/gb-dhcpd", "gb-portrelay": "portrelay/gb-portrelay"}
+               "gb-dhcpd": "fakeap/gb-dhcpd", "gb-portrelay": "portrelay/gb-portrelay",
+               "gb-zygote-stub": "gb-zygote-stub"}
 
 
 PREBUILT_LOCK = os.path.join(ROOT, "prebuilt.sha256")
