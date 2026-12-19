@@ -408,14 +408,21 @@ phone_transport_up() {
 # Detect the 45-second upgrade loop (FIX-CATALOG 41): Play services keeps the Wi-Fi connection open for its own channel
 # while ambient's discovery session misses the LOW -> HIGH bandwidth transition and times out every ~45s (during which
 # its notification still reads Connected, then drops briefly to "Looking for your nearby devices").
+#
+# A timeout only counts when it belongs to the newest connection and that connection never reached full speed. A
+# replaced connection's 45 s timer still fires after the new one is upgraded, and "no callbacks registered" is only
+# the app catching up after a restart: both used to trigger a reset of a link that was already working.
 upgrade_loop_active() {
   phone_transport_up || return 1
-  A shell "logcat -d -v epoch -s MultideviceSync Dtdi" 2>/dev/null | tr -d '\r' \
+  A shell "logcat -d -v epoch -s MultideviceSync" 2>/dev/null | tr -d '\r' \
     | awk -v since="$last_loop_recover" '
-        /Connection upgrade timed out for device|no callbacks registered.*appPackageName=com\.google\.ambient\.streaming/ {
-          if (($1 + 0) > since) found = 1
+        function dev() { return match($0, /device: [^ ]+/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
+        /\] Connected to device: / { cur = dev(); up = 0; next }
+        /\] Bandwidth upgraded: / { if (cur == "" || dev() == cur) up = 1; next }
+        /Connection upgrade timed out for device: / {
+          if (($1 + 0) > since) { tb = dev(); timedout = 1; if (cur == "" || tb == cur) up = 0 }
         }
-        END { exit !found }'
+        END { exit !(timedout && !up && (cur == "" || cur == tb)) }'
 }
 
 # Dual reset when no cast window is open: warm-start ambient, drop Play services so the held Wi-Fi socket closes and
