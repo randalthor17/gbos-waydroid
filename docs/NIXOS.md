@@ -93,4 +93,10 @@ services.gbos.kernelSupport.enable = true;
   `security_secid_to_secctx()` answers only the lookup that can never succeed (secid 0) with a fixed string. The project's own `gbos_secctx` hooks AppArmor's function and does nothing
   unless AppArmor is the active LSM. `services.gbos.kernelSupport.secctx = false` leaves it out. Both modules are unsigned, so they taint the kernel and need unenforced module signatures.
 
+* **Run-time instruction emulation** (`services.gbos.kernelSupport.vexemu = true`, off by default; `nix/vexemu.nix`). The project's `gbos_vexemu` emulates AVX-VNNI (and GFNI/VAES/VPCLMULQDQ/AVX-IFMA/SHA-NI) when a
+  program executes an instruction the CPU lacks. The image build already rewrites every VNNI instruction in the system tree and APEXes, but ~15,000 sites live in native
+  libraries inside signed APKs (TensorFlow Lite, MediaPipe, Lens, the keyboard, Messages, Photos, Chrome's library), which cannot be changed without breaking the app's signature. Most of them probably never run on a
+  CPU like Zen 4 (they dispatch on `cpuid`), and this catches the rest. Measured on a Ryzen 5 7600: 0.69 µs per trapped instruction in a loop, 0.20 µs in straight-line runs; all 264 instruction forms of
+  `tools/test-vnni-compat.py`'s generator give the right result unmodified. The arithmetic comes from a pinned third-party GPL-2.0 patch fetched by hash.
+
 The `getcon()`/`getpidcon()` failure that follows from having no LSM is fixed inside the image (`recipe/patch-libselinux-getcon.py`, applied by `gbos-overlay.sh`), so no host security module is needed.
